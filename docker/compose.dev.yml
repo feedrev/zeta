@@ -1,0 +1,27 @@
+services:
+  vite:
+    image: node:22.23.3-bookworm-slim
+    working_dir: /app
+    volumes:
+      - ../frontend:/app
+      - zeta_node_modules:/app/node_modules
+    ports:
+      - "127.0.0.1:${ZETA_VITE_PORT:-15173}:5173"
+    environment:
+      ZETA_API_TARGET: http://wiremock:8080
+    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
+    depends_on:
+      - wiremock
+  wiremock:
+    environment:
+      ZETA_ALLOWED_ORIGINS: "http://127.0.0.1:${ZETA_VITE_PORT:-15173}"
+    build:
+      target: runtime-dev
+    ports:
+      - "127.0.0.1:${ZETA_API_PORT:-18081}:8080"
+    volumes:
+      - ../.local/dev:/opt/zeta/workspace
+      - ../.local/dev/__files:/home/wiremock/__files:ro
+
+volumes:
+  zeta_node_modules:

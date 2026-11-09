@@ -1,0 +1,19 @@
+# Only application build inputs are included.
+**
+!.dockerignore
+!backend/
+backend/*
+!docker/Dockerfile
+!backend/extension/
+!backend/extension/**
+!frontend/
+!frontend/**
+
+# Host dependencies, caches and generated output are never build inputs.
+**/node_modules/
+**/.npm-cache/
+**/.m2/
+**/target/
+**/dist/
+backend/extensions/
+**/*.jar

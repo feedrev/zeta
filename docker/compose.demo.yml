@@ -1,0 +1,20 @@
+services:
+  wiremock:
+    build:
+      target: runtime
+    ports:
+      - "127.0.0.1:${ZETA_API_PORT:-18082}:8080"
+    environment:
+      ZETA_ALLOWED_ORIGINS: "http://127.0.0.1:${ZETA_WEB_PORT:-18080}"
+    volumes:
+      - ../.local/demo:/opt/zeta/workspace
+      - ../.local/demo/__files:/home/wiremock/__files:ro
+
+  nginx:
+    image: nginx:stable-alpine
+    ports:
+      - "127.0.0.1:${ZETA_WEB_PORT:-18080}:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - wiremock

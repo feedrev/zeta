@@ -1,0 +1,25 @@
+package local.zeta.workspace;
+
+import java.nio.file.Path;
+import java.util.Map;
+
+public class WorkspaceEnvironment {
+    public static WorkspaceService fromEnvironment(Map<String, String> environment) {
+        try {
+            int limit = Integer.parseInt(environment.getOrDefault("ZETA_MAX_FILE_BYTES", "2097152"));
+            int mappings = Integer.parseInt(environment.getOrDefault("ZETA_MAX_SCENARIO_MAPPINGS", "100"));
+            long mappingBytes = Long.parseLong(environment.getOrDefault("ZETA_MAX_SCENARIO_MAPPING_BYTES", "20971520"));
+            Path scenariosRoot = rootPath(environment, "ZETA_SCENARIOS_ROOT", "/opt/zeta/workspace/scenarios");
+            Path responsesRoot = rootPath(environment, "ZETA_RESPONSES_ROOT", "/opt/zeta/workspace/__files");
+            return new WorkspaceService(scenariosRoot, responsesRoot, limit, mappings, mappingBytes);
+        } catch (IllegalArgumentException failure) {
+            throw new IllegalArgumentException("Invalid Zeta workspace configuration: " + failure.getMessage(), failure);
+        }
+    }
+
+    private static Path rootPath(Map<String, String> environment, String name, String defaultValue) {
+        String value = environment.getOrDefault(name, defaultValue);
+        if (value == null || value.isBlank()) throw new IllegalArgumentException(name + " is required");
+        return Path.of(value);
+    }
+}

@@ -1,0 +1,6 @@
+*.txt
+.idea/
+/frontend/node_modules/
+/frontend/dist/
+/backend/extension/target/
+/.local/
