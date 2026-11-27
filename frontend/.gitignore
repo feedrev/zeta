@@ -1,7 +1,2 @@
 node_modules/
 dist/
-.npm-cache/
-.tools/
-test-results/
-playwright-report/
-docs/
