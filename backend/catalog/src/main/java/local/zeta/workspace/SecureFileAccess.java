@@ -57,13 +57,22 @@ public final class SecureFileAccess {
         }
     }
 
-    public static void requireAbsent(SecureDirectoryStream<Path> parent, Path name) throws IOException {
-        BasicFileAttributes attributes;
+    public static BasicFileAttributes readAttributes(SecureDirectoryStream<Path> directory, Path name) throws IOException {
+        return directory.getFileAttributeView(name, BasicFileAttributeView.class,
+                LinkOption.NOFOLLOW_LINKS).readAttributes();
+    }
+
+    public static BasicFileAttributes attributesIfPresent(SecureDirectoryStream<Path> directory, Path name) throws IOException {
         try {
-            attributes = parent.getFileAttributeView(name, BasicFileAttributeView.class, LinkOption.NOFOLLOW_LINKS).readAttributes();
+            return readAttributes(directory, name);
         } catch (NoSuchFileException absent) {
-            return;
+            return null;
         }
+    }
+
+    public static void requireAbsent(SecureDirectoryStream<Path> parent, Path name) throws IOException {
+        BasicFileAttributes attributes = attributesIfPresent(parent, name);
+        if (attributes == null) return;
         if (attributes.isSymbolicLink()) throw new WorkspaceException(WorkspaceErrorCode.FORBIDDEN_PATH, "Symbolic links are not allowed");
         throw new WorkspaceException(WorkspaceErrorCode.ALREADY_EXISTS, "An object with this name already exists");
     }
@@ -77,8 +86,7 @@ public final class SecureFileAccess {
     }
 
     private static void checkType(SecureDirectoryStream<Path> directory, Path name, boolean requireDirectory) throws IOException {
-        BasicFileAttributes attributes = directory.getFileAttributeView(name,
-                BasicFileAttributeView.class, LinkOption.NOFOLLOW_LINKS).readAttributes();
+        BasicFileAttributes attributes = readAttributes(directory, name);
         if (attributes.isSymbolicLink()) throw new WorkspaceException(WorkspaceErrorCode.FORBIDDEN_PATH, "Symbolic links are not allowed");
         if (requireDirectory && !attributes.isDirectory()) {
             throw new WorkspaceException(WorkspaceErrorCode.NOT_DIRECTORY, "The requested object is not a directory");

@@ -1,0 +1,106 @@
+package local.zeta.catalog;
+
+import local.zeta.workspace.SecureFileAccess;
+import local.zeta.workspace.WorkspaceDeletion;
+import local.zeta.workspace.WorkspaceErrorCode;
+import local.zeta.workspace.WorkspaceException;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.channels.Channels;
+import java.nio.file.DirectoryIteratorException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.SecureDirectoryStream;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.Set;
+import java.util.UUID;
+
+final class CatalogFiles {
+    static final String TEMPORARY_PREFIX = ".zeta-";
+
+    private CatalogFiles() {}
+
+    @FunctionalInterface
+    interface DirectoryInitializer {
+        void initialize(Path directory) throws IOException;
+    }
+
+    static void publishDirectory(Path target, DirectoryInitializer initializer) throws IOException {
+        Path parent = target.getParent();
+        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(parent)) {
+            SecureFileAccess.requireAbsent(directory, target.getFileName());
+            Path staging = Files.createTempDirectory(parent, TEMPORARY_PREFIX);
+            try {
+                initializer.initialize(staging);
+                directory.move(staging.getFileName(), directory, target.getFileName());
+            } catch (IOException | RuntimeException failure) {
+                try {
+                    WorkspaceDeletion.deleteTree(staging);
+                } catch (IOException | RuntimeException cleanupFailure) {
+                    failure.addSuppressed(cleanupFailure);
+                    throw new WorkspaceException(WorkspaceErrorCode.ROLLBACK_FAILED,
+                            "Catalog creation failed and its temporary directory could not be removed", failure);
+                }
+                throw failure;
+            }
+        }
+    }
+
+    static void moveDirectory(Path source, Path target) throws IOException {
+        try (SecureDirectoryStream<Path> from = SecureFileAccess.openSecureDirectory(source.getParent());
+             SecureDirectoryStream<Path> to = SecureFileAccess.openSecureDirectory(target.getParent())) {
+            SecureFileAccess.requireDirectory(from, source.getFileName());
+            SecureFileAccess.requireAbsent(to, target.getFileName());
+            from.move(source.getFileName(), to, target.getFileName());
+        }
+    }
+
+    static void deleteDirectory(Path source) throws IOException {
+        WorkspaceDeletion.validateTree(source);
+        Path staging = source.resolveSibling(TEMPORARY_PREFIX + UUID.randomUUID());
+        moveDirectory(source, staging);
+        try {
+            WorkspaceDeletion.deleteTree(staging);
+        } catch (IOException | RuntimeException failure) {
+            throw new WorkspaceException(WorkspaceErrorCode.CLEANUP_FAILED,
+                    "The object was removed, but cleanup of its temporary directory failed", failure);
+        }
+    }
+
+    static void copyDirectory(Path source, Path target) throws IOException {
+        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(source)) {
+            publishDirectory(target, staging -> copyContents(directory, staging));
+        }
+    }
+
+    private static void copyContents(SecureDirectoryStream<Path> directory, Path target) throws IOException {
+        try {
+            for (Path child : directory) {
+                Path name = child.getFileName();
+                if (name.toString().startsWith(TEMPORARY_PREFIX)) continue;
+                Path destination = target.resolve(name);
+                BasicFileAttributes attributes = SecureFileAccess.readAttributes(directory, name);
+                if (attributes.isDirectory()) {
+                    try (SecureDirectoryStream<Path> nested = directory.newDirectoryStream(name, LinkOption.NOFOLLOW_LINKS)) {
+                        Files.createDirectory(destination);
+                        copyContents(nested, destination);
+                    }
+                } else if (attributes.isRegularFile()) {
+                    try (InputStream input = Channels.newInputStream(directory.newByteChannel(name,
+                            Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)))) {
+                        Files.copy(input, destination);
+                    }
+                } else {
+                    throw new WorkspaceException(attributes.isSymbolicLink()
+                            ? WorkspaceErrorCode.FORBIDDEN_PATH : WorkspaceErrorCode.NOT_FILE,
+                            "Only regular files and directories can be copied");
+                }
+            }
+        } catch (DirectoryIteratorException failure) {
+            throw failure.getCause();
+        }
+    }
+}

@@ -21,7 +21,7 @@ public final class ProjectAddress {
     static boolean isValidKey(String key) {
         return key != null && !key.isEmpty()
                 && !key.equals(".") && !key.equals("..")
-                && !key.equals("mappings") && !key.equals("__files") && !key.startsWith(".zeta-")
+                && !key.equals("mappings") && !key.equals("__files") && !key.startsWith(CatalogFiles.TEMPORARY_PREFIX)
                 && !isSpace(key.codePointAt(0)) && !isSpace(key.codePointBefore(key.length()))
                 && key.indexOf('/') < 0 && key.indexOf('\\') < 0 && !key.matches("^[A-Za-z]:.*")
                 && key.codePoints().noneMatch(Character::isISOControl);

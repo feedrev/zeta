@@ -1,7 +1,6 @@
 package local.zeta.catalog;
 
 import local.zeta.workspace.SecureFileAccess;
-import local.zeta.workspace.WorkspaceDeletion;
 import local.zeta.workspace.WorkspaceErrorCode;
 import local.zeta.workspace.WorkspaceException;
 import local.zeta.workspace.WorkspacePaths;
@@ -20,14 +19,16 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 
-/** Project operations for a dedicated root managed by one Catalog instance. */
+import static local.zeta.catalog.ScenarioTreeEntry.Kind.GROUP;
+import static local.zeta.catalog.ScenarioTreeEntry.Kind.SCENARIO;
+
+/** Operations for a dedicated root managed by one Catalog instance. */
 public final class Catalog {
-    private static final String SCENARIOS = "scenarios";
+    static final String SCENARIOS = "scenarios";
     private static final String LIBRARY = "library";
-    private static final String TEMPORARY_PREFIX = ".zeta-";
     private final Path root;
+    private final ScenarioTree scenarios;
 
     public static Catalog fromEnvironment(Map<String, String> environment) {
         String configuredRoot = environment.get("ZETA_CATALOG_ROOT");
@@ -47,6 +48,7 @@ public final class Catalog {
             }
         }
         this.root = root.normalize();
+        this.scenarios = new ScenarioTree(this.root);
         try (SecureDirectoryStream<Path> ignored = SecureFileAccess.openSecureDirectory(this.root)) {
             this.root.getFileSystem().provider().checkAccess(this.root,
                     AccessMode.READ, AccessMode.WRITE, AccessMode.EXECUTE);
@@ -75,62 +77,126 @@ public final class Catalog {
     }
 
     public synchronized ProjectAddress createProject(ProjectAddress project) {
-        Path name = projectPath(project).getFileName();
-        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(root)) {
-            SecureFileAccess.requireAbsent(directory, name);
-            Path staging = Files.createTempDirectory(root, TEMPORARY_PREFIX);
-            try {
+        try {
+            CatalogFiles.publishDirectory(projectPath(root, project), staging -> {
                 Files.createDirectory(staging.resolve(SCENARIOS));
                 Files.createDirectory(staging.resolve(LIBRARY));
-                directory.move(staging.getFileName(), directory, name);
-            } catch (IOException | RuntimeException failure) {
-                rollbackCreation(staging, failure);
-                throw failure;
-            }
+            });
+            return project;
         } catch (IOException failure) {
             throw mutationFailure(failure);
         }
-        return project;
     }
 
     public synchronized ProjectAddress renameProject(ProjectAddress project, ProjectAddress destination) {
-        Path source = projectPath(project).getFileName();
-        Path target = projectPath(destination).getFileName();
-        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(root)) {
-            requireProject(directory, source);
-            SecureFileAccess.requireAbsent(directory, target);
-            directory.move(source, directory, target);
+        Path source = projectPath(root, project);
+        Path target = projectPath(root, destination);
+        try {
+            requireProject(source);
+            CatalogFiles.moveDirectory(source, target);
+            return destination;
         } catch (IOException failure) {
             throw mutationFailure(failure);
         }
-        return destination;
     }
 
     public synchronized void deleteProject(ProjectAddress project) {
-        Path source = projectPath(project);
-        Path staging = root.resolve(TEMPORARY_PREFIX + UUID.randomUUID());
-        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(root)) {
-            requireProject(directory, source.getFileName());
-            WorkspaceDeletion.validateTree(source);
-            SecureFileAccess.requireAbsent(directory, staging.getFileName());
-            directory.move(source.getFileName(), directory, staging.getFileName());
+        Path source = projectPath(root, project);
+        try {
+            requireProject(source);
+            CatalogFiles.deleteDirectory(source);
         } catch (IOException failure) {
             throw mutationFailure(failure);
         }
+    }
 
-        try {
-            WorkspaceDeletion.deleteTree(staging);
-        } catch (IOException | RuntimeException failure) {
-            throw new WorkspaceException(WorkspaceErrorCode.CLEANUP_FAILED,
-                    "The project was removed, but cleanup of its temporary directory failed", failure);
+    public synchronized List<ScenarioTreeEntry> listScenarioTree(ScenarioGroupAddress group) {
+        return scenarioOperation(() -> scenarios.list(group));
+    }
+
+    public synchronized ScenarioGroupAddress createScenarioGroup(ScenarioGroupAddress parent, String name) {
+        ScenarioGroupAddress target = new ScenarioGroupAddress(parent.getProject(), parent.childPath(name));
+        return scenarioOperation(() -> {
+            scenarios.create(target, GROUP);
+            return target;
+        });
+    }
+
+    public synchronized ScenarioAddress createScenario(ScenarioGroupAddress parent, String name) {
+        ScenarioAddress target = new ScenarioAddress(parent.getProject(), parent.childPath(name));
+        return scenarioOperation(() -> {
+            scenarios.create(target.location(), SCENARIO);
+            return target;
+        });
+    }
+
+    public synchronized ScenarioGroupAddress renameScenarioGroup(ScenarioGroupAddress group, String name) {
+        return moveScenarioGroup(group, ScenarioTree.parentOf(group), name);
+    }
+
+    public synchronized ScenarioAddress renameScenario(ScenarioAddress scenario, String name) {
+        return moveScenario(scenario, ScenarioTree.parentOf(scenario.location()), name);
+    }
+
+    public synchronized ScenarioGroupAddress moveScenarioGroup(ScenarioGroupAddress group, ScenarioGroupAddress parent,
+                                                               String name) {
+        ScenarioGroupAddress target = new ScenarioGroupAddress(parent.getProject(), parent.childPath(name));
+        return scenarioOperation(() -> {
+            scenarios.transfer(group, target, GROUP, false);
+            return target;
+        });
+    }
+
+    public synchronized ScenarioAddress moveScenario(ScenarioAddress scenario, ScenarioGroupAddress parent, String name) {
+        ScenarioAddress target = new ScenarioAddress(parent.getProject(), parent.childPath(name));
+        return scenarioOperation(() -> {
+            scenarios.transfer(scenario.location(), target.location(), SCENARIO, false);
+            return target;
+        });
+    }
+
+    public synchronized ScenarioGroupAddress copyScenarioGroup(ScenarioGroupAddress group, ScenarioGroupAddress parent,
+                                                               String name) {
+        ScenarioGroupAddress target = new ScenarioGroupAddress(parent.getProject(), parent.childPath(name));
+        return scenarioOperation(() -> {
+            scenarios.transfer(group, target, GROUP, true);
+            return target;
+        });
+    }
+
+    public synchronized ScenarioAddress copyScenario(ScenarioAddress scenario, ScenarioGroupAddress parent, String name) {
+        ScenarioAddress target = new ScenarioAddress(parent.getProject(), parent.childPath(name));
+        return scenarioOperation(() -> {
+            scenarios.transfer(scenario.location(), target.location(), SCENARIO, true);
+            return target;
+        });
+    }
+
+    public synchronized void deleteScenarioGroup(ScenarioGroupAddress group) {
+        scenarioOperation(() -> {
+            scenarios.delete(group, GROUP);
+            return null;
+        });
+    }
+
+    public synchronized void deleteScenario(ScenarioAddress scenario) {
+        scenarioOperation(() -> {
+            scenarios.delete(scenario.location(), SCENARIO);
+            return null;
+        });
+    }
+
+    private void requireProject(Path source) throws IOException {
+        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(root)) {
+            requireProject(directory, source.getFileName());
         }
     }
 
-    private Path projectPath(ProjectAddress project) {
+    static Path projectPath(Path root, ProjectAddress project) {
         return WorkspacePaths.targetPath(root, Objects.requireNonNull(project, "project").getKey(), false);
     }
 
-    private static void requireProject(SecureDirectoryStream<Path> directory, Path name) throws IOException {
+    static void requireProject(SecureDirectoryStream<Path> directory, Path name) throws IOException {
         SecureFileAccess.requireDirectory(directory, name);
         try (SecureDirectoryStream<Path> project = directory.newDirectoryStream(name, LinkOption.NOFOLLOW_LINKS)) {
             SecureFileAccess.requireDirectory(project, name.getFileSystem().getPath(SCENARIOS));
@@ -153,13 +219,15 @@ public final class Catalog {
         }
     }
 
-    private static void rollbackCreation(Path staging, Throwable failure) {
+    private interface ScenarioOperation<T> {
+        T run() throws IOException;
+    }
+
+    private static <T> T scenarioOperation(ScenarioOperation<T> operation) {
         try {
-            WorkspaceDeletion.deleteTree(staging);
-        } catch (IOException | RuntimeException cleanupFailure) {
-            failure.addSuppressed(cleanupFailure);
-            throw new WorkspaceException(WorkspaceErrorCode.ROLLBACK_FAILED,
-                    "Project creation failed and its temporary directory could not be removed", failure);
+            return operation.run();
+        } catch (IOException failure) {
+            throw mutationFailure(failure);
         }
     }
 
