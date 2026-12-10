@@ -8,7 +8,6 @@ import ResponseEditor from './ResponseEditor.jsx';
 import LibraryEntryForm from './LibraryEntryForm.jsx';
 import { filterResponses, libraryPath } from './responseModel.js';
 import { journalCandidates } from '../journal/journalModel.js';
-import GenerationWorkspace from '../generation/GenerationWorkspace.jsx';
 
 const columns = [
   { id: 'selection', defaultSize: '40%', minSize: '20%' },
@@ -16,10 +15,7 @@ const columns = [
 ];
 const rows = [{ id: 'responses' }];
 
-export default function ResponsesSection({ side, project, panel, demo, contracts, operations, generation }) {
-  if (generation.open && generation.origin === 'responses') return <GenerationWorkspace
-    side={side} project={project} entries={contracts.entries} operations={operations} generation={generation}
-    clipboard={demo.clipboard} onCopy={demo.copyResponseSnapshot} />;
+export default function ResponsesSection({ side, project, panel, demo }) {
   const selected = demo.library[panel.selectedId];
   const parentId = selected?.type === 'folder' ? selected.id : selected?.parentId ?? null;
   const canPaste = demo.clipboard?.type === 'response' && demo.clipboard.projectId === project.id
@@ -78,10 +74,6 @@ export default function ResponsesSection({ side, project, panel, demo, contracts
         </select>
       </div>
       <div className="responses-statusbar"><span>{tree ? 'Библиотека' : `Ответов: ${results.length}`}</span><ClipboardStatus clipboard={demo.clipboard} /></div>
-      <div className="responses-generation-action">
-        <button type="button" className="compact-button" onClick={() => generation.openFrom('responses', panel.requestContext)}>Сгенерировать ответ</button>
-        <span>По демо-контракту · Только явный запуск</span>
-      </div>
       {panel.error && <div className="prototype-error" role="alert">{panel.error}</div>}
       <Grid id={`${side}-${project.id}-responses`} className="responses-grid" columns={columns} rows={rows}
         defaultLayout={panel.layout} onLayoutChanged={panel.rememberLayout} resizeTargetMinimumSize={{ fine: 8, coarse: 20 }}>

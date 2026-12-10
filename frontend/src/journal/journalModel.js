@@ -31,9 +31,7 @@ export function contentFormat(value) {
 }
 
 export function requestSearchContext(entry) {
-  const soapAction = Object.entries(entry.request?.headers ?? {}).find(([name]) => name.toLowerCase() === 'soapaction')?.[1];
   return { id: entry.id, method: entry.method, url: entry.url, timestamp: entry.timestamp,
-    soapAction: soapAction == null ? null : String(soapAction).replace(/^"|"$/g, ''),
     history: historyLabel(entry), expectedFormat: entry.expectedFormat ?? contentFormat(entry.request) };
 }
 

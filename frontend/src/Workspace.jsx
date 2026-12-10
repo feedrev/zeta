@@ -10,10 +10,6 @@ import { responsesForProject } from './responses/responseModel.js';
 import HttpJournal from './journal/HttpJournal.jsx';
 import useJournalPanel from './journal/useJournalPanel.js';
 import { contentFormat, historyLabel, requestSearchContext } from './journal/journalModel.js';
-import ContractsSection from './contracts/ContractsSection.jsx';
-import useContractsPanel from './contracts/useContractsPanel.js';
-import { availableOperations } from './contracts/contractModel.js';
-import useGenerationPanel from './generation/useGenerationPanel.js';
 
 const columns = [
   { id: 'left', defaultSize: '50%', minSize: '20%' },
@@ -21,7 +17,7 @@ const columns = [
 ];
 const rows = [{ id: 'workspace' }];
 
-export default function Workspace({ project, demo, journal, contracts }) {
+export default function Workspace({ project, demo, journal }) {
   const leftJournal = useJournalPanel(journal.entries);
   const rightJournal = useJournalPanel(journal.entries);
   const leftScenario = useScenarioPanel(project, demo.documents, demo.savedDocuments, demo.saveDocument);
@@ -29,11 +25,6 @@ export default function Workspace({ project, demo, journal, contracts }) {
   const responseItems = responsesForProject(project.id, demo.documents, demo.savedDocuments, demo.library);
   const leftResponses = useResponsesPanel(project.id, responseItems, demo.saveLibraryEntry);
   const rightResponses = useResponsesPanel(project.id, responseItems, demo.saveLibraryEntry);
-  const operations = availableOperations(contracts.entries, project.id);
-  const leftContracts = useContractsPanel(project.id, contracts.entries, contracts.saveFile);
-  const rightContracts = useContractsPanel(project.id, contracts.entries, contracts.saveFile);
-  const leftGeneration = useGenerationPanel(project.id, operations);
-  const rightGeneration = useGenerationPanel(project.id, operations);
   const [panels, setPanels] = useState({
     left: { sectionId: 'scenarios', visible: true },
     right: { sectionId: 'journal', visible: true },
@@ -62,8 +53,6 @@ export default function Workspace({ project, demo, journal, contracts }) {
   const findAnswer = (side, entry) => {
     const opposite = side === 'left' ? 'right' : 'left';
     const responses = opposite === 'left' ? leftResponses : rightResponses;
-    const generation = opposite === 'left' ? leftGeneration : rightGeneration;
-    generation.close();
     responses.startRequestSearch(requestSearchContext(entry));
     setPanels((current) => ({ ...current, [opposite]: { sectionId: 'responses', visible: true } }));
   };
@@ -85,17 +74,13 @@ export default function Workspace({ project, demo, journal, contracts }) {
           onActivate={demo.activateScenario} onStop={demo.stopScenario} transfer={demo} />
       )}
       {panels[side].sectionId === 'responses' && (
-        <ResponsesSection side={side} project={project} panel={side === 'left' ? leftResponses : rightResponses} demo={demo}
-          contracts={contracts} operations={operations} generation={side === 'left' ? leftGeneration : rightGeneration} />
+        <ResponsesSection side={side} project={project}
+          panel={side === 'left' ? leftResponses : rightResponses} demo={demo} />
       )}
       {panels[side].sectionId === 'journal' && (
         <HttpJournal side={side} project={project} journal={journal}
           panel={side === 'left' ? leftJournal : rightJournal} clipboard={demo.clipboard}
           onFindAnswer={(entry) => findAnswer(side, entry)} onCopyResponse={copyJournalResponse} />
-      )}
-      {panels[side].sectionId === 'contracts' && (
-        <ContractsSection side={side} project={project} contracts={contracts} operations={operations}
-          panel={side === 'left' ? leftContracts : rightContracts} generation={side === 'left' ? leftGeneration : rightGeneration} demo={demo} />
       )}
     </WorkPanel>
   );
