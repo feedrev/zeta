@@ -68,10 +68,23 @@ public final class SecureFileAccess {
         throw new WorkspaceException(WorkspaceErrorCode.ALREADY_EXISTS, "An object with this name already exists");
     }
 
+    public static void requireDirectory(SecureDirectoryStream<Path> directory, Path name) throws IOException {
+        checkType(directory, name, true);
+    }
+
     public static void requireRegularFile(SecureDirectoryStream<Path> directory, Path name) throws IOException {
+        checkType(directory, name, false);
+    }
+
+    private static void checkType(SecureDirectoryStream<Path> directory, Path name, boolean requireDirectory) throws IOException {
         BasicFileAttributes attributes = directory.getFileAttributeView(name,
                 BasicFileAttributeView.class, LinkOption.NOFOLLOW_LINKS).readAttributes();
         if (attributes.isSymbolicLink()) throw new WorkspaceException(WorkspaceErrorCode.FORBIDDEN_PATH, "Symbolic links are not allowed");
-        if (!attributes.isRegularFile()) throw new WorkspaceException(WorkspaceErrorCode.NOT_FILE, "The requested object is not a regular file");
+        if (requireDirectory && !attributes.isDirectory()) {
+            throw new WorkspaceException(WorkspaceErrorCode.NOT_DIRECTORY, "The requested object is not a directory");
+        }
+        if (!requireDirectory && !attributes.isRegularFile()) {
+            throw new WorkspaceException(WorkspaceErrorCode.NOT_FILE, "The requested object is not a regular file");
+        }
     }
 }
