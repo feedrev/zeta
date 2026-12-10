@@ -4,6 +4,9 @@
 !backend/
 backend/*
 !docker/Dockerfile
+!backend/pom.xml
+!backend/catalog/
+!backend/catalog/**
 !backend/extension/
 !backend/extension/**
 !frontend/
