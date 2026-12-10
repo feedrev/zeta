@@ -1,0 +1,63 @@
+package local.zeta.catalog;
+
+import local.zeta.workspace.ScenarioMappingBudget;
+import local.zeta.workspace.SecureFileAccess;
+import local.zeta.workspace.WorkspaceErrorCode;
+import local.zeta.workspace.WorkspaceException;
+
+import java.io.IOException;
+import java.nio.file.DirectoryIteratorException;
+import java.nio.file.Path;
+import java.nio.file.SecureDirectoryStream;
+import java.util.ArrayList;
+import java.util.List;
+
+final class ScenarioBundleReader {
+    private final StubWorkspace workspace;
+    private final int maxStubs;
+    private final long maxMappingBytes;
+    private final long maxBodyBytes;
+
+    ScenarioBundleReader(StubWorkspace workspace, int maxStubs, long maxMappingBytes, long maxBodyBytes) {
+        if (maxStubs < 1) throw new IllegalArgumentException("ZETA_MAX_SCENARIO_MAPPINGS must be positive");
+        if (maxMappingBytes < 1) throw new IllegalArgumentException("ZETA_MAX_SCENARIO_MAPPING_BYTES must be positive");
+        if (maxBodyBytes < 1) throw new IllegalArgumentException("ZETA_MAX_SCENARIO_BODY_BYTES must be positive");
+        this.workspace = workspace;
+        this.maxStubs = maxStubs;
+        this.maxMappingBytes = maxMappingBytes;
+        this.maxBodyBytes = maxBodyBytes;
+    }
+
+    ScenarioBundle read(ScenarioAddress address) throws IOException {
+        Path scenario = workspace.resolveScenario(address);
+        checkScenarioRoot(scenario);
+        StubTreeInventory inventory = new StubTreeInventory(true, maxStubs);
+        inventory.readMappings(StubWorkspace.mappingsRoot(scenario));
+        inventory.checkBodyTree(StubWorkspace.bodyRoot(scenario));
+
+        ScenarioMappingBudget mappingBudget = new ScenarioMappingBudget(maxMappingBytes);
+        ScenarioMappingBudget bodyBudget = ScenarioMappingBudget.forBodies(maxBodyBytes);
+        List<ScenarioBundle.Stub> stubs = new ArrayList<>();
+        for (String path : inventory.stubs()) {
+            StubAddress stub = new StubAddress(address, path);
+            String mapping = workspace.readStoredMapping(scenario, stub, mappingBudget);
+            byte[] body = workspace.readBodyFile(StubWorkspace.bodyFile(scenario, stub), bodyBudget);
+            stubs.add(new ScenarioBundle.Stub(stub, mapping, StubWorkspace.bodyFileName(stub), body));
+        }
+        return new ScenarioBundle(address, stubs);
+    }
+
+    private static void checkScenarioRoot(Path scenario) throws IOException {
+        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(scenario)) {
+            for (Path child : directory) {
+                String name = child.getFileName().toString();
+                if (name.equals(ScenarioTree.MAPPINGS) || name.equals(ScenarioTree.BODY_FILES)
+                        || name.startsWith(CatalogFiles.TEMPORARY_PREFIX)) continue;
+                throw new WorkspaceException(WorkspaceErrorCode.DAMAGED_SCENARIO,
+                        "The scenario contains an unmanaged entry outside mappings and __files");
+            }
+        } catch (DirectoryIteratorException failure) {
+            throw failure.getCause();
+        }
+    }
+}

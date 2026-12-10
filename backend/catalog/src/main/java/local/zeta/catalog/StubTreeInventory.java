@@ -1,6 +1,7 @@
 package local.zeta.catalog;
 
 import local.zeta.workspace.SecureFileAccess;
+import local.zeta.workspace.WorkspaceErrorCode;
 import local.zeta.workspace.WorkspaceException;
 
 import java.io.IOException;
@@ -24,10 +25,16 @@ import static local.zeta.catalog.StubWorkspace.damagedStub;
 final class StubTreeInventory {
     private final Set<String> groups = new HashSet<>();
     private final Set<String> stubs = new HashSet<>();
-    private final boolean copy;
+    private final boolean ignoreTemporary;
+    private final int maxStubs;
 
-    StubTreeInventory(boolean copy) {
-        this.copy = copy;
+    StubTreeInventory(boolean ignoreTemporary) {
+        this(ignoreTemporary, Integer.MAX_VALUE);
+    }
+
+    StubTreeInventory(boolean ignoreTemporary, int maxStubs) {
+        this.ignoreTemporary = ignoreTemporary;
+        this.maxStubs = maxStubs;
     }
 
     void readMappings(Path directory) throws IOException {
@@ -58,6 +65,10 @@ final class StubTreeInventory {
             } else if (attributes.isRegularFile() && component.endsWith(MAPPING_SUFFIX)) {
                 String stub = component.substring(0, component.length() - MAPPING_SUFFIX.length());
                 if (!StubGroupAddress.isValidName(stub)) throw unexpectedEntry();
+                if (stubs.size() == maxStubs) {
+                    throw new WorkspaceException(WorkspaceErrorCode.SCENARIO_LIMIT_EXCEEDED,
+                            "Scenario exceeds ZETA_MAX_SCENARIO_MAPPINGS (" + maxStubs + ")");
+                }
                 stubs.add(childPath(prefix, stub));
             } else {
                 throw unexpectedEntry();
@@ -112,7 +123,7 @@ final class StubTreeInventory {
 
     private boolean skipTemporary(String name) {
         if (!name.startsWith(CatalogFiles.TEMPORARY_PREFIX)) return false;
-        if (copy) return true;
+        if (ignoreTemporary) return true;
         throw damagedStub("Resolve leftover temporary entries before removing the stub group", null);
     }
 

@@ -1,6 +1,7 @@
 package local.zeta.catalog;
 
 import local.zeta.catalog.mapping.CatalogMapping;
+import local.zeta.workspace.ScenarioMappingBudget;
 import local.zeta.workspace.SecureFileAccess;
 import local.zeta.workspace.WorkspaceErrorCode;
 import local.zeta.workspace.WorkspaceException;
@@ -131,7 +132,11 @@ final class StubWorkspace {
     }
 
     byte[] readBodyFile(Path file) throws IOException {
-        return WorkspaceReader.readFileBytes(file, maxFileBytes);
+        return readBodyFile(file, null);
+    }
+
+    byte[] readBodyFile(Path file, ScenarioMappingBudget budget) throws IOException {
+        return WorkspaceReader.readFileBytes(file, maxFileBytes, budget);
     }
 
     String readMappingFile(Path file) throws IOException {
@@ -163,7 +168,11 @@ final class StubWorkspace {
     }
 
     String readStoredMapping(Path scenario, StubAddress stub) throws IOException {
-        String text = readMappingFile(mappingFile(scenario, stub));
+        return readStoredMapping(scenario, stub, null);
+    }
+
+    String readStoredMapping(Path scenario, StubAddress stub, ScenarioMappingBudget budget) throws IOException {
+        String text = WorkspaceReader.readFile(mappingFile(scenario, stub), maxFileBytes, budget);
         try {
             CatalogMapping.validate(text, bodyFileName(stub));
         } catch (WorkspaceException failure) {

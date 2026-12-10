@@ -32,20 +32,22 @@ public final class Catalog {
     private final ScenarioTree scenarios;
     private final StubWorkspace stubs;
     private final StubStructure stubStructure;
+    private final ScenarioBundleReader bundleReader;
 
     public static Catalog fromEnvironment(Map<String, String> environment) {
         String configuredRoot = environment.get("ZETA_CATALOG_ROOT");
         if (configuredRoot == null || configuredRoot.isBlank()) {
             throw new IllegalArgumentException("ZETA_CATALOG_ROOT is required");
         }
-        return new Catalog(Path.of(configuredRoot), WorkspaceEnvironment.maxFileBytes(environment));
+        return new Catalog(Path.of(configuredRoot), environment);
     }
 
     public Catalog(Path root) {
-        this(root, WorkspaceEnvironment.DEFAULT_MAX_FILE_BYTES);
+        this(root, Map.of());
     }
 
-    private Catalog(Path root, int maxFileBytes) {
+    private Catalog(Path root, Map<String, String> environment) {
+        int maxFileBytes = WorkspaceEnvironment.maxFileBytes(environment);
         if (maxFileBytes < 1 || maxFileBytes == Integer.MAX_VALUE) {
             throw new IllegalArgumentException("File size limit must be between 1 and 2147483646 bytes");
         }
@@ -61,6 +63,8 @@ public final class Catalog {
         this.scenarios = new ScenarioTree(this.root);
         this.stubs = new StubWorkspace(scenarios, maxFileBytes);
         this.stubStructure = new StubStructure(stubs);
+        this.bundleReader = new ScenarioBundleReader(stubs, WorkspaceEnvironment.maxScenarioMappings(environment),
+                WorkspaceEnvironment.maxScenarioMappingBytes(environment), WorkspaceEnvironment.maxScenarioBodyBytes(environment));
         try (SecureDirectoryStream<Path> ignored = SecureFileAccess.openSecureDirectory(this.root)) {
             this.root.getFileSystem().provider().checkAccess(this.root,
                     AccessMode.READ, AccessMode.WRITE, AccessMode.EXECUTE);
@@ -196,6 +200,10 @@ public final class Catalog {
             scenarios.delete(scenario.location(), SCENARIO);
             return null;
         });
+    }
+
+    public synchronized ScenarioBundle readScenarioBundle(ScenarioAddress scenario) {
+        return catalogOperation(() -> bundleReader.read(scenario));
     }
 
     public synchronized List<StubTreeEntry> listStubTree(StubGroupAddress group) {

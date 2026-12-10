@@ -36,19 +36,29 @@ public class WorkspaceReader {
     }
 
     public static String readFile(Path file, int maxFileBytes) throws IOException {
-        return decodeText(readFileBytes(file, maxFileBytes));
+        return readFile(file, maxFileBytes, null);
+    }
+
+    public static String readFile(Path file, int maxFileBytes, ScenarioMappingBudget budget) throws IOException {
+        return decodeText(readFileBytes(file, maxFileBytes, budget));
     }
 
     public static byte[] readFileBytes(Path file, int maxFileBytes) throws IOException {
+        return readFileBytes(file, maxFileBytes, null);
+    }
+
+    public static byte[] readFileBytes(Path file, int maxFileBytes, ScenarioMappingBudget budget) throws IOException {
         if (file.getParent() == null)
             throw failure(WorkspaceErrorCode.NOT_FILE, "The requested object is not a regular file");
         try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(file.getParent())) {
             Path name = file.getFileName();
             SecureFileAccess.requireRegularFile(directory, name);
-            if (SecureFileAccess.readAttributes(directory, name).size() > maxFileBytes) throw tooLarge();
+            long size = SecureFileAccess.readAttributes(directory, name).size();
+            if (size > maxFileBytes) throw tooLarge();
+            if (budget != null) budget.checkSize(size);
             try (InputStream input = Channels.newInputStream(directory.newByteChannel(name,
                     Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)))) {
-                return readBytes(input, maxFileBytes, null);
+                return readBytes(input, maxFileBytes, budget);
             }
         }
     }
