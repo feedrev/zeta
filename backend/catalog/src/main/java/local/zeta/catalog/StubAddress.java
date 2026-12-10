@@ -21,6 +21,10 @@ public final class StubAddress {
         return location.getPath();
     }
 
+    StubGroupAddress location() {
+        return location;
+    }
+
     @Override
     public boolean equals(Object other) {
         return other instanceof StubAddress && location.equals(((StubAddress) other).location);

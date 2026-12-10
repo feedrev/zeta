@@ -61,11 +61,24 @@ final class CatalogFiles {
     }
 
     static void moveDirectory(Path source, Path target) throws IOException {
+        move(source, target, true);
+    }
+
+    static void moveEntry(Path source, Path target) throws IOException {
+        move(source, target, false);
+    }
+
+    private static void move(Path source, Path target, boolean directory) throws IOException {
         try (SecureDirectoryStream<Path> from = SecureFileAccess.openSecureDirectory(source.getParent());
              SecureDirectoryStream<Path> to = SecureFileAccess.openSecureDirectory(target.getParent())) {
-            SecureFileAccess.requireDirectory(from, source.getFileName());
+            Path name = source.getFileName();
+            if (directory) {
+                SecureFileAccess.requireDirectory(from, name);
+            } else if (!SecureFileAccess.readAttributes(from, name).isDirectory()) {
+                SecureFileAccess.requireRegularFile(from, name);
+            }
             SecureFileAccess.requireAbsent(to, target.getFileName());
-            from.move(source.getFileName(), to, target.getFileName());
+            from.move(name, to, target.getFileName());
         }
     }
 

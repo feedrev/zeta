@@ -11,6 +11,9 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import local.zeta.workspace.WorkspaceErrorCode;
 import local.zeta.workspace.WorkspaceException;
 
+import java.util.Objects;
+import java.util.UUID;
+
 public final class CatalogMapping {
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -29,6 +32,45 @@ public final class CatalogMapping {
     }
 
     public static void validate(String text, String expectedBodyFileName) {
+        managedMapping(text, expectedBodyFileName);
+    }
+
+    public static String transfer(String text, String sourceBodyFileName, String targetBodyFileName, boolean copy) {
+        ObjectNode mapping = managedMapping(text, sourceBodyFileName);
+        boolean pathChanged = !sourceBodyFileName.equals(targetBodyFileName);
+        boolean removeIds = copy && (mapping.has("id") || mapping.has("uuid"));
+        if (!pathChanged && !removeIds) return text;
+        if (pathChanged) ((ObjectNode) mapping.get("response")).put("bodyFileName", targetBodyFileName);
+        if (removeIds) {
+            mapping.remove("id");
+            mapping.remove("uuid");
+        }
+        String result = mapping.toPrettyString() + "\n";
+        validate(result, targetBodyFileName);
+        return result;
+    }
+
+    /** Reads explicitly declared UUIDs without assigning an ID to a draft or an absent field. */
+    public static UUID declaredId(String text, String bodyFileName) {
+        ObjectNode mapping = managedMapping(text, bodyFileName);
+        UUID id = readUuid(mapping.get("id"));
+        UUID uuid = readUuid(mapping.get("uuid"));
+        if (mapping.has("id") && mapping.has("uuid") && !Objects.equals(id, uuid)) {
+            throw invalidMapping("Conflicting id and uuid aliases");
+        }
+        return mapping.has("id") ? id : uuid;
+    }
+
+    private static UUID readUuid(JsonNode value) {
+        if (value == null || value.isNull()) return null;
+        try {
+            return JSON.treeToValue(value, UUID.class);
+        } catch (JsonProcessingException failure) {
+            throw invalidMapping("Expected a valid native mapping UUID");
+        }
+    }
+
+    private static ObjectNode managedMapping(String text, String expectedBodyFileName) {
         JsonNode mapping;
         try {
             // Validate the JSON after a UTF-8 BOM without changing the saved text.
@@ -48,6 +90,7 @@ public final class CatalogMapping {
         if (!bodyFileName.isTextual() || !expectedBodyFileName.equals(bodyFileName.textValue())) {
             throw invalidMapping("response.bodyFileName must be " + expectedBodyFileName);
         }
+        return (ObjectNode) mapping;
     }
 
     private static WorkspaceException invalidMapping(String message) {

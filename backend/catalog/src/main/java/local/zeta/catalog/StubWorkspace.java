@@ -29,8 +29,8 @@ import java.util.Set;
 import java.util.UUID;
 
 final class StubWorkspace {
-    private static final String MAPPING_SUFFIX = ".json";
-    private static final String BODY_SUFFIX = ".body";
+    static final String MAPPING_SUFFIX = ".json";
+    static final String BODY_SUFFIX = ".body";
     private static final Set<StandardOpenOption> CREATE_FILE = Set.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
 
     private final ScenarioTree scenarios;
@@ -55,40 +55,87 @@ final class StubWorkspace {
 
     void createGroup(StubGroupAddress group) throws IOException {
         Path scenario = scenarios.resolveScenario(group.getScenario());
-        Path target = WorkspacePaths.targetPath(mappingsRoot(scenario), group.getPath(), false);
-        try (SecureDirectoryStream<Path> parent = SecureFileAccess.openSecureDirectory(target.getParent())) {
-            Path name = target.getFileName();
-            SecureFileAccess.requireAbsent(parent, name);
-            SecureFileAccess.requireAbsent(parent, siblingName(name, name + MAPPING_SUFFIX));
-        }
-        Path responseRoot = bodyRoot(scenario);
-        Path mirror = WorkspacePaths.targetPath(responseRoot, group.getPath(), false);
-        firstAbsentPath(responseRoot, mirror);
+        Path target = mappingPath(scenario, group, true);
+        checkDestination(scenario, group, true);
         CatalogFiles.publishDirectory(target, staging -> {});
     }
 
     void createStub(StubAddress stub) throws IOException {
         Path scenario = scenarios.resolveScenario(stub.getScenario());
         Path mapping = mappingFile(scenario, stub);
-        Path responseRoot = bodyRoot(scenario);
         Path body = bodyFile(scenario, stub);
         String initial = CatalogMapping.initial(bodyFileName(stub));
         writer.validateContent(initial);
-
+        Path bodyTarget = checkDestination(scenario, stub.location(), false);
         try (SecureDirectoryStream<Path> mappings = SecureFileAccess.openSecureDirectory(mapping.getParent())) {
-            Path name = mapping.getFileName();
-            String stubName = withoutSuffix(name.toString(), MAPPING_SUFFIX);
-            SecureFileAccess.requireAbsent(mappings, siblingName(name, stubName));
-            SecureFileAccess.requireAbsent(mappings, name);
-            BasicFileAttributes bodyGroup = SecureFileAccess.attributesIfPresent(
-                    mappings, siblingName(name, stubName + BODY_SUFFIX));
-            if (bodyGroup != null && bodyGroup.isDirectory()) {
-                throw new WorkspaceException(WorkspaceErrorCode.ALREADY_EXISTS,
-                        "The response path is reserved by a stub group");
-            }
-            Path bodyTarget = firstAbsentPath(responseRoot, body);
             publishStub(mappings, mapping, initial, body, bodyTarget);
         }
+    }
+
+    static Path checkDestination(Path scenario, StubGroupAddress location, boolean group) throws IOException {
+        Path target = mappingPath(scenario, location, group);
+        try (SecureDirectoryStream<Path> mappings = SecureFileAccess.openSecureDirectory(target.getParent())) {
+            SecureFileAccess.requireAbsent(mappings, target.getFileName());
+            checkObjectSiblings(mappings, target, location, group);
+        }
+        return firstAbsentPath(bodyRoot(scenario), responsePath(scenario, location, group));
+    }
+
+    static void checkSourceSiblings(Path source, StubGroupAddress location, boolean group) throws IOException {
+        try (SecureDirectoryStream<Path> mappings = SecureFileAccess.openSecureDirectory(source.getParent())) {
+            try {
+                checkObjectSiblings(mappings, source, location, group);
+            } catch (WorkspaceException failure) {
+                if (failure.getProblem() == WorkspaceErrorCode.ALREADY_EXISTS) {
+                    throw damagedStub("The source has conflicting names in the stub tree", failure);
+                }
+                throw failure;
+            }
+        }
+    }
+
+    private static void checkObjectSiblings(SecureDirectoryStream<Path> mappings, Path path,
+                                            StubGroupAddress location, boolean group) throws IOException {
+        String name = location.getPath().substring(location.getPath().lastIndexOf('/') + 1);
+        if (group) {
+            checkSibling(mappings, siblingName(path, name + MAPPING_SUFFIX), false);
+            if (name.endsWith(BODY_SUFFIX)) {
+                String stub = withoutSuffix(name, BODY_SUFFIX);
+                checkSibling(mappings, siblingName(path, stub + MAPPING_SUFFIX), false);
+            }
+        } else {
+            checkSibling(mappings, siblingName(path, name), true);
+            checkSibling(mappings, siblingName(path, name + BODY_SUFFIX), true);
+        }
+    }
+
+    private static void checkSibling(SecureDirectoryStream<Path> directory, Path name, boolean group)
+            throws IOException {
+        BasicFileAttributes attributes = SecureFileAccess.attributesIfPresent(directory, name);
+        if (attributes == null) return;
+        if (attributes.isSymbolicLink()) {
+            throw new WorkspaceException(WorkspaceErrorCode.FORBIDDEN_PATH, "Symbolic links are not allowed");
+        }
+        if (group ? attributes.isDirectory() : attributes.isRegularFile()) {
+            throw new WorkspaceException(WorkspaceErrorCode.ALREADY_EXISTS,
+                    "An object's name or response path conflicts with another stub tree object");
+        }
+    }
+
+    Path resolveScenario(ScenarioAddress scenario) throws IOException {
+        return scenarios.resolveScenario(scenario);
+    }
+
+    void validateMappingSize(String text) {
+        writer.validateContent(text);
+    }
+
+    byte[] readBodyFile(Path file) throws IOException {
+        return WorkspaceReader.readFileBytes(file, maxFileBytes);
+    }
+
+    String readMappingFile(Path file) throws IOException {
+        return WorkspaceReader.readFile(file, maxFileBytes);
     }
 
     String readMapping(StubAddress stub) throws IOException {
@@ -115,8 +162,8 @@ final class StubWorkspace {
         writer.writeFile(bodyFile(scenario, stub), bytes);
     }
 
-    private String readStoredMapping(Path scenario, StubAddress stub) throws IOException {
-        String text = WorkspaceReader.readFile(mappingFile(scenario, stub), maxFileBytes);
+    String readStoredMapping(Path scenario, StubAddress stub) throws IOException {
+        String text = readMappingFile(mappingFile(scenario, stub));
         try {
             CatalogMapping.validate(text, bodyFileName(stub));
         } catch (WorkspaceException failure) {
@@ -218,23 +265,33 @@ final class StubWorkspace {
         return List.copyOf(entries);
     }
 
-    private static Path mappingFile(Path scenario, StubAddress stub) {
-        return WorkspacePaths.targetPath(mappingsRoot(scenario), stub.getPath() + MAPPING_SUFFIX, false);
+    static Path mappingPath(Path scenario, StubGroupAddress location, boolean group) {
+        String path = group ? location.getPath() : location.getPath() + MAPPING_SUFFIX;
+        return WorkspacePaths.targetPath(mappingsRoot(scenario), path, false);
     }
 
-    private static Path bodyFile(Path scenario, StubAddress stub) {
-        return WorkspacePaths.targetPath(bodyRoot(scenario), bodyFileName(stub), false);
+    static Path responsePath(Path scenario, StubGroupAddress location, boolean group) {
+        String path = group ? location.getPath() : location.getPath() + BODY_SUFFIX;
+        return WorkspacePaths.targetPath(bodyRoot(scenario), path, false);
     }
 
-    private static String bodyFileName(StubAddress stub) {
+    static Path mappingFile(Path scenario, StubAddress stub) {
+        return mappingPath(scenario, stub.location(), false);
+    }
+
+    static Path bodyFile(Path scenario, StubAddress stub) {
+        return responsePath(scenario, stub.location(), false);
+    }
+
+    static String bodyFileName(StubAddress stub) {
         return stub.getPath() + BODY_SUFFIX;
     }
 
-    private static Path mappingsRoot(Path scenario) {
+    static Path mappingsRoot(Path scenario) {
         return scenario.resolve(ScenarioTree.MAPPINGS);
     }
 
-    private static Path bodyRoot(Path scenario) {
+    static Path bodyRoot(Path scenario) {
         return scenario.resolve(ScenarioTree.BODY_FILES);
     }
 
@@ -250,7 +307,7 @@ final class StubWorkspace {
         return name.substring(0, name.length() - suffix.length());
     }
 
-    private static WorkspaceException damagedStub(String message, Throwable failure) {
+    static WorkspaceException damagedStub(String message, Throwable failure) {
         return new WorkspaceException(WorkspaceErrorCode.DAMAGED_STUB, message, failure);
     }
 }

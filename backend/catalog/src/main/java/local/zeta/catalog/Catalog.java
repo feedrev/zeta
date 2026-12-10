@@ -31,6 +31,7 @@ public final class Catalog {
     private final Path root;
     private final ScenarioTree scenarios;
     private final StubWorkspace stubs;
+    private final StubStructure stubStructure;
 
     public static Catalog fromEnvironment(Map<String, String> environment) {
         String configuredRoot = environment.get("ZETA_CATALOG_ROOT");
@@ -59,6 +60,7 @@ public final class Catalog {
         this.root = root.normalize();
         this.scenarios = new ScenarioTree(this.root);
         this.stubs = new StubWorkspace(scenarios, maxFileBytes);
+        this.stubStructure = new StubStructure(stubs);
         try (SecureDirectoryStream<Path> ignored = SecureFileAccess.openSecureDirectory(this.root)) {
             this.root.getFileSystem().provider().checkAccess(this.root,
                     AccessMode.READ, AccessMode.WRITE, AccessMode.EXECUTE);
@@ -213,6 +215,62 @@ public final class Catalog {
         return catalogOperation(() -> {
             stubs.createStub(stub);
             return stub;
+        });
+    }
+
+    public synchronized StubAddress renameStub(StubAddress stub, String name) {
+        return moveStub(stub, StubStructure.parentOf(stub.location()), name);
+    }
+
+    public synchronized StubGroupAddress renameStubGroup(StubGroupAddress group, String name) {
+        return moveStubGroup(group, StubStructure.parentOf(group), name);
+    }
+
+    public synchronized StubAddress moveStub(StubAddress stub, StubGroupAddress parent, String name) {
+        return transferStub(stub, parent, name, false);
+    }
+
+    public synchronized StubGroupAddress moveStubGroup(StubGroupAddress group, StubGroupAddress parent, String name) {
+        return transferStubGroup(group, parent, name, false);
+    }
+
+    public synchronized StubAddress copyStub(StubAddress stub, StubGroupAddress parent, String name) {
+        return transferStub(stub, parent, name, true);
+    }
+
+    public synchronized StubGroupAddress copyStubGroup(StubGroupAddress group, StubGroupAddress parent, String name) {
+        return transferStubGroup(group, parent, name, true);
+    }
+
+    public synchronized void deleteStub(StubAddress stub) {
+        deleteStubObject(stub.location(), false);
+    }
+
+    public synchronized void deleteStubGroup(StubGroupAddress group) {
+        deleteStubObject(group, true);
+    }
+
+    private StubAddress transferStub(StubAddress from, StubGroupAddress parent, String name, boolean copy) {
+        StubAddress target = new StubAddress(parent.getScenario(), parent.childPath(name));
+        return catalogOperation(() -> {
+            stubStructure.transfer(from.location(), target.location(), false, copy);
+            return target;
+        });
+    }
+
+    private StubGroupAddress transferStubGroup(StubGroupAddress from, StubGroupAddress parent, String name,
+                                               boolean copy) {
+        StubGroupAddress target = new StubGroupAddress(parent.getScenario(), parent.childPath(name));
+        return catalogOperation(() -> {
+            stubStructure.transfer(from, target, true, copy);
+            return target;
+        });
+    }
+
+    private void deleteStubObject(StubGroupAddress location, boolean group) {
+        catalogOperation(() -> {
+            stubStructure.delete(location, group);
+            return null;
         });
     }
 
