@@ -29,22 +29,27 @@ public class WorkspaceReader {
     public static String readFile(WorkspaceArea area, String relativePath, int maxFileBytes) {
         try {
             Path file = WorkspacePaths.resolve(area.getRoot(), relativePath, false);
-            if (file.getParent() == null)
-                throw failure(WorkspaceErrorCode.NOT_FILE, "The requested object is not a regular file");
-            try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(file.getParent())) {
-                Path name = file.getFileName();
-                SecureFileAccess.requireRegularFile(directory, name);
-                if (directory.getFileAttributeView(name, BasicFileAttributeView.class,
-                        LinkOption.NOFOLLOW_LINKS).readAttributes().size() > maxFileBytes) {
-                    throw tooLarge();
-                }
-                try (InputStream input = Channels.newInputStream(directory.newByteChannel(name,
-                        Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)))) {
-                    return readText(input, maxFileBytes);
-                }
-            }
+            return readFile(file, maxFileBytes);
         } catch (IOException failure) {
             throw WorkspaceException.fromIOException(failure);
+        }
+    }
+
+    public static String readFile(Path file, int maxFileBytes) throws IOException {
+        return decodeText(readFileBytes(file, maxFileBytes));
+    }
+
+    public static byte[] readFileBytes(Path file, int maxFileBytes) throws IOException {
+        if (file.getParent() == null)
+            throw failure(WorkspaceErrorCode.NOT_FILE, "The requested object is not a regular file");
+        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(file.getParent())) {
+            Path name = file.getFileName();
+            SecureFileAccess.requireRegularFile(directory, name);
+            if (SecureFileAccess.readAttributes(directory, name).size() > maxFileBytes) throw tooLarge();
+            try (InputStream input = Channels.newInputStream(directory.newByteChannel(name,
+                    Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)))) {
+                return readBytes(input, maxFileBytes, null);
+            }
         }
     }
 
@@ -57,11 +62,19 @@ public class WorkspaceReader {
     }
 
     public static String readText(InputStream input, int maxFileBytes, ScenarioMappingBudget budget) throws IOException {
+        return decodeText(readBytes(input, maxFileBytes, budget));
+    }
+
+    private static byte[] readBytes(InputStream input, int maxFileBytes, ScenarioMappingBudget budget) throws IOException {
         // Read at most the remaining allowance plus one byte, even if the file grows.
         int limit = budget == null ? maxFileBytes : (int) Math.min(maxFileBytes, budget.remainingBytes());
         byte[] bytes = input.readNBytes(limit + 1);
         if (bytes.length > maxFileBytes) throw tooLarge();
         if (budget != null) budget.consume(bytes.length);
+        return bytes;
+    }
+
+    private static String decodeText(byte[] bytes) {
         String content;
         try {
             content = StandardCharsets.UTF_8.newDecoder()

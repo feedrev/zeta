@@ -4,9 +4,16 @@ import java.nio.file.Path;
 import java.util.Map;
 
 public class WorkspaceEnvironment {
+    public static final int DEFAULT_MAX_FILE_BYTES = 2 * 1024 * 1024;
+
+    public static int maxFileBytes(Map<String, String> environment) {
+        return Integer.parseInt(environment.getOrDefault("ZETA_MAX_FILE_BYTES",
+                Integer.toString(DEFAULT_MAX_FILE_BYTES)));
+    }
+
     public static WorkspaceService fromEnvironment(Map<String, String> environment) {
         try {
-            int limit = Integer.parseInt(environment.getOrDefault("ZETA_MAX_FILE_BYTES", "2097152"));
+            int limit = maxFileBytes(environment);
             int mappings = Integer.parseInt(environment.getOrDefault("ZETA_MAX_SCENARIO_MAPPINGS", "100"));
             long mappingBytes = Long.parseLong(environment.getOrDefault("ZETA_MAX_SCENARIO_MAPPING_BYTES", "20971520"));
             Path scenariosRoot = rootPath(environment, "ZETA_SCENARIOS_ROOT", "/opt/zeta/workspace/scenarios");

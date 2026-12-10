@@ -21,12 +21,16 @@ import static local.zeta.catalog.ScenarioTreeEntry.Kind.SCENARIO;
 
 /** Resolves scenario objects and applies the same layout rules to reads and mutations. */
 final class ScenarioTree {
-    private static final String MAPPINGS = "mappings";
-    private static final String BODY_FILES = "__files";
+    static final String MAPPINGS = "mappings";
+    static final String BODY_FILES = "__files";
     private final Path catalogRoot;
 
     ScenarioTree(Path catalogRoot) {
         this.catalogRoot = catalogRoot;
+    }
+
+    Path resolveScenario(ScenarioAddress scenario) throws IOException {
+        return resolveSource(scenario.location(), SCENARIO);
     }
 
     List<ScenarioTreeEntry> list(ScenarioGroupAddress group) throws IOException {

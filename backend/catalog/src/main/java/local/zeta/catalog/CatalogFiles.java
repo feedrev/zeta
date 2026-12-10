@@ -37,15 +37,26 @@ final class CatalogFiles {
                 initializer.initialize(staging);
                 directory.move(staging.getFileName(), directory, target.getFileName());
             } catch (IOException | RuntimeException failure) {
-                try {
-                    WorkspaceDeletion.deleteTree(staging);
-                } catch (IOException | RuntimeException cleanupFailure) {
-                    failure.addSuppressed(cleanupFailure);
-                    throw new WorkspaceException(WorkspaceErrorCode.ROLLBACK_FAILED,
-                            "Catalog creation failed and its temporary directory could not be removed", failure);
-                }
+                rollbackCreation(failure, staging);
                 throw failure;
             }
+        }
+    }
+
+    static void rollbackCreation(Throwable failure, Path... paths) {
+        boolean cleanupFailed = false;
+        for (Path path : paths) {
+            if (path == null) continue;
+            try {
+                WorkspaceDeletion.deleteTree(path);
+            } catch (IOException | RuntimeException cleanupFailure) {
+                failure.addSuppressed(cleanupFailure);
+                cleanupFailed = true;
+            }
+        }
+        if (cleanupFailed) {
+            throw new WorkspaceException(WorkspaceErrorCode.ROLLBACK_FAILED,
+                    "Catalog creation failed and some files could not be removed during rollback", failure);
         }
     }
 

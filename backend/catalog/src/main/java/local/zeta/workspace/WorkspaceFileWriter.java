@@ -30,7 +30,19 @@ public final class WorkspaceFileWriter {
 
     public void writeFile(WorkspaceArea area, String relativePath, String content) throws IOException {
         ByteBuffer bytes = encodeText(content);
-        Path file = WorkspacePaths.resolve(area.getRoot(), relativePath, false);
+        writeFile(WorkspacePaths.resolve(area.getRoot(), relativePath, false), bytes);
+    }
+
+    public void writeFile(Path file, String content) throws IOException {
+        writeFile(file, encodeText(content));
+    }
+
+    public void writeFile(Path file, byte[] content) throws IOException {
+        if (content.length > maxFileBytes) throw tooLarge();
+        writeFile(file, ByteBuffer.wrap(content));
+    }
+
+    private void writeFile(Path file, ByteBuffer bytes) throws IOException {
         try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(file.getParent())) {
             Path name = file.getFileName();
             SecureFileAccess.requireRegularFile(directory, name);
