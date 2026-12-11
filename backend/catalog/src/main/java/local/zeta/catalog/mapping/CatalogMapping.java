@@ -26,7 +26,7 @@ public final class CatalogMapping {
 
     public static String initial(String bodyFileName) {
         ObjectNode mapping = JSON.createObjectNode();
-        mapping.putObject("request");
+        mapping.putObject("request").put("method", "GET").put("urlPath", "/endpoint/url");
         mapping.putObject("response").put("status", 200).put("bodyFileName", bodyFileName);
         return mapping.toPrettyString() + "\n";
     }
