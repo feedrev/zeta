@@ -77,14 +77,8 @@ public final class WireMockMappingPreparer {
         try {
             String json = content;
             if (json.startsWith("\uFEFF")) json = json.substring(1);
-            // Public native APIs work with both normal and shaded standalone WireMock.
-            // Wrapping in a JSON array lets the native parser reject trailing roots
-            // without linking against Jackson types relocated by the Docker distribution.
-            List<?> roots = Json.read("[\n" + json + "\n]", List.class);
-            if (roots.size() != 1 || !(roots.get(0) instanceof Map)) {
-                throw new IllegalArgumentException("Expected exactly one WireMock mapping object");
-            }
-            Map<?, ?> definition = (Map<?, ?>) roots.get(0);
+            // CatalogMapping.transfer has already checked that the input has exactly one object.
+            Map<?, ?> definition = address == null ? readLegacyDefinition(json) : Json.read(json, Map.class);
             if (definition.containsKey("id") && definition.containsKey("uuid")
                     && !Objects.equals(Json.read(Json.write(definition.get("id")), UUID.class),
                             Json.read(Json.write(definition.get("uuid")), UUID.class))) {
@@ -101,5 +95,14 @@ public final class WireMockMappingPreparer {
             throw new MappingException(sourcePath, address, "Invalid WireMock mapping: " + failure.getMessage(), failure);
         }
         return new PreparedMapping(sourcePath, mapping, declaredId);
+    }
+
+    private static Map<?, ?> readLegacyDefinition(String json) {
+        // The array exposes trailing roots to WireMock's public parser.
+        List<?> roots = Json.read("[\n" + json + "\n]", List.class);
+        if (roots.size() != 1 || !(roots.get(0) instanceof Map)) {
+            throw new IllegalArgumentException("Expected exactly one WireMock mapping object");
+        }
+        return (Map<?, ?>) roots.get(0);
     }
 }

@@ -45,7 +45,8 @@ public final class CatalogMapping {
             mapping.remove("id");
             mapping.remove("uuid");
         }
-        String result = mapping.toPrettyString() + "\n";
+        String result = mapping.toString();
+        // Keep read constraints on the serialized form, including normalized numeric tokens.
         validate(result, targetBodyFileName);
         return result;
     }
