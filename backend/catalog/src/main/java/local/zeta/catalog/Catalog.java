@@ -27,7 +27,7 @@ import static local.zeta.catalog.ScenarioTreeEntry.Kind.SCENARIO;
 /** Operations for a dedicated root managed by one Catalog instance. */
 public final class Catalog {
     static final String SCENARIOS = "scenarios";
-    private static final String LIBRARY = "library";
+    static final String LIBRARY = "library";
     private final Path root;
     private final ScenarioTree scenarios;
     private final StubWorkspace stubs;
@@ -51,15 +51,7 @@ public final class Catalog {
         if (maxFileBytes < 1 || maxFileBytes == Integer.MAX_VALUE) {
             throw new IllegalArgumentException("File size limit must be between 1 and 2147483646 bytes");
         }
-        if (root == null || !root.isAbsolute()) {
-            throw new IllegalArgumentException("The Catalog root must be an absolute path");
-        }
-        for (Path component : root) {
-            if (component.toString().equals("..")) {
-                throw new IllegalArgumentException("The Catalog root cannot contain parent path components");
-            }
-        }
-        this.root = root.normalize();
+        this.root = normalizeRoot(root);
         this.scenarios = new ScenarioTree(this.root);
         this.stubs = new StubWorkspace(scenarios, maxFileBytes);
         this.stubStructure = new StubStructure(stubs);
@@ -308,6 +300,18 @@ public final class Catalog {
         try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(root)) {
             requireProject(directory, source.getFileName());
         }
+    }
+
+    static Path normalizeRoot(Path root) {
+        if (root == null || !root.isAbsolute()) {
+            throw new IllegalArgumentException("The Catalog root must be an absolute path");
+        }
+        for (Path component : root) {
+            if (component.toString().equals("..")) {
+                throw new IllegalArgumentException("The Catalog root cannot contain parent path components");
+            }
+        }
+        return root.normalize();
     }
 
     static Path projectPath(Path root, ProjectAddress project) {

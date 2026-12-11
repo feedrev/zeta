@@ -31,7 +31,7 @@ public final class StubGroupAddress {
     }
 
     static boolean isValidName(String name) {
-        return ProjectAddress.isValidKey(name) && !name.contains("{{");
+        return ProjectAddress.isValidKey(name);
     }
 
     private static void requireName(String name) {

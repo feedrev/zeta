@@ -24,6 +24,7 @@ public final class ProjectAddress {
                 && !key.equals("mappings") && !key.equals("__files") && !key.startsWith(CatalogFiles.TEMPORARY_PREFIX)
                 && !isSpace(key.codePointAt(0)) && !isSpace(key.codePointBefore(key.length()))
                 && key.indexOf('/') < 0 && key.indexOf('\\') < 0 && !key.matches("^[A-Za-z]:.*")
+                && !key.contains("{{")
                 && key.codePoints().noneMatch(Character::isISOControl);
     }
 
