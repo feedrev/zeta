@@ -1,6 +1,6 @@
 package local.zeta.api.catalog;
 
-import com.github.tomakehurst.wiremock.admin.Router;
+import com.github.tomakehurst.wiremock.admin.AdminTask;
 import com.github.tomakehurst.wiremock.http.Request;
 import com.github.tomakehurst.wiremock.http.RequestMethod;
 import local.zeta.api.common.CatalogResponses;
@@ -15,12 +15,12 @@ import java.util.function.Function;
 final class CatalogFileRoutes {
     private CatalogFileRoutes() {}
 
-    static void add(Router router, RequestMethod method, String path, int successStatus,
-                    Function<Request, Map<String, Object>> operation) {
-        boolean deletion = method == RequestMethod.DELETE;
-        router.add(method, "/zeta/api" + path, (admin, event, params) -> {
+    static AdminTask operation(int successStatus, Function<Request, Map<String, Object>> operation) {
+        return (admin, event, params) -> {
+            Request request = event.getRequest();
+            boolean deletion = RequestMethod.DELETE.equals(request.getMethod());
             try {
-                Map<String, Object> result = operation.apply(event.getRequest());
+                Map<String, Object> result = operation.apply(request);
                 return CatalogResponses.fileOperation(result, successStatus, deletion);
             } catch (ScenarioException failure) {
                 return CatalogResponses.operationFailure(failure, successStatus, deletion);
@@ -31,6 +31,6 @@ final class CatalogFileRoutes {
             } catch (RuntimeException failure) {
                 return CatalogResponses.internalFailure(failure);
             }
-        });
+        };
     }
 }

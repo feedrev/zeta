@@ -1,8 +1,8 @@
 package local.zeta.api.catalog;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.github.tomakehurst.wiremock.admin.AdminTask;
 import com.github.tomakehurst.wiremock.admin.Router;
-import com.github.tomakehurst.wiremock.http.RequestMethod;
 import local.zeta.api.common.CatalogRequestBody;
 import local.zeta.api.common.CatalogRequests;
 import local.zeta.catalog.ProjectAddress;
@@ -40,77 +40,80 @@ public final class CatalogStructureRoutes {
     }
 
     private void registerProjects(Router router) {
-        json(router, POST, "/projects", 201, body -> structure.createProject(project(body)), "project");
-        json(router, PATCH, "/projects", 200, body -> structure.renameProject(
-                project(object(body, "source")), new ProjectAddress(text(body, "newName"))), RENAME_FIELDS);
-        delete(router, "/projects", query -> structure.deleteProject(project(query)), "project");
+        router.add(POST, "/zeta/api/projects", json(201, body -> structure.createProject(project(body)),
+                "project")::execute);
+        router.add(PATCH, "/zeta/api/projects", json(200, body -> structure.renameProject(
+                project(object(body, "source")), new ProjectAddress(text(body, "newName"))), RENAME_FIELDS)::execute);
+        router.add(DELETE, "/zeta/api/projects", delete(query -> structure.deleteProject(project(query)),
+                "project")::execute);
     }
 
     private void registerScenarios(Router router) {
-        json(router, POST, "/scenarios", 201, body -> structure.createScenario(
-                scenarioGroup(object(body, "parent")), text(body, "name")), CREATE_FIELDS);
-        json(router, PATCH, "/scenarios", 200, body -> structure.renameScenario(
-                scenario(object(body, "source")), text(body, "newName")), RENAME_FIELDS);
-        json(router, POST, "/scenarios/move", 200, body -> structure.moveScenario(
+        router.add(POST, "/zeta/api/scenarios", json(201, body -> structure.createScenario(
+                scenarioGroup(object(body, "parent")), text(body, "name")), CREATE_FIELDS)::execute);
+        router.add(PATCH, "/zeta/api/scenarios", json(200, body -> structure.renameScenario(
+                scenario(object(body, "source")), text(body, "newName")), RENAME_FIELDS)::execute);
+        router.add(POST, "/zeta/api/scenarios/move", json(200, body -> structure.moveScenario(
                 scenario(object(body, "source")), scenarioGroup(object(body, "destinationParent")),
-                text(body, "name")), TRANSFER_FIELDS);
-        json(router, POST, "/scenarios/copy", 201, body -> structure.copyScenario(
+                text(body, "name")), TRANSFER_FIELDS)::execute);
+        router.add(POST, "/zeta/api/scenarios/copy", json(201, body -> structure.copyScenario(
                 scenario(object(body, "source")), scenarioGroup(object(body, "destinationParent")),
-                text(body, "name")), TRANSFER_FIELDS);
-        delete(router, "/scenarios", query -> structure.deleteScenario(scenario(query)), "project", "scenario");
+                text(body, "name")), TRANSFER_FIELDS)::execute);
+        router.add(DELETE, "/zeta/api/scenarios", delete(query -> structure.deleteScenario(scenario(query)),
+                "project", "scenario")::execute);
 
-        json(router, POST, "/scenario-groups", 201, body -> structure.createScenarioGroup(
-                scenarioGroup(object(body, "parent")), text(body, "name")), CREATE_FIELDS);
-        json(router, PATCH, "/scenario-groups", 200, body -> structure.renameScenarioGroup(
-                scenarioGroup(object(body, "source")), text(body, "newName")), RENAME_FIELDS);
-        json(router, POST, "/scenario-groups/move", 200, body -> structure.moveScenarioGroup(
+        router.add(POST, "/zeta/api/scenario-groups", json(201, body -> structure.createScenarioGroup(
+                scenarioGroup(object(body, "parent")), text(body, "name")), CREATE_FIELDS)::execute);
+        router.add(PATCH, "/zeta/api/scenario-groups", json(200, body -> structure.renameScenarioGroup(
+                scenarioGroup(object(body, "source")), text(body, "newName")), RENAME_FIELDS)::execute);
+        router.add(POST, "/zeta/api/scenario-groups/move", json(200, body -> structure.moveScenarioGroup(
                 scenarioGroup(object(body, "source")), scenarioGroup(object(body, "destinationParent")),
-                text(body, "name")), TRANSFER_FIELDS);
-        json(router, POST, "/scenario-groups/copy", 201, body -> structure.copyScenarioGroup(
+                text(body, "name")), TRANSFER_FIELDS)::execute);
+        router.add(POST, "/zeta/api/scenario-groups/copy", json(201, body -> structure.copyScenarioGroup(
                 scenarioGroup(object(body, "source")), scenarioGroup(object(body, "destinationParent")),
-                text(body, "name")), TRANSFER_FIELDS);
-        delete(router, "/scenario-groups", query -> structure.deleteScenarioGroup(scenarioGroup(query)),
-                "project", "scenarioGroup");
+                text(body, "name")), TRANSFER_FIELDS)::execute);
+        router.add(DELETE, "/zeta/api/scenario-groups", delete(query -> structure.deleteScenarioGroup(scenarioGroup(query)),
+                "project", "scenarioGroup")::execute);
     }
 
     private void registerStubs(Router router) {
-        json(router, POST, "/stubs", 201, body -> structure.createStub(
-                stubGroup(object(body, "parent")), text(body, "name")), CREATE_FIELDS);
-        json(router, PATCH, "/stubs", 200, body -> structure.renameStub(
-                stub(object(body, "source")), text(body, "newName")), RENAME_FIELDS);
-        json(router, POST, "/stubs/move", 200, body -> structure.moveStub(
+        router.add(POST, "/zeta/api/stubs", json(201, body -> structure.createStub(
+                stubGroup(object(body, "parent")), text(body, "name")), CREATE_FIELDS)::execute);
+        router.add(PATCH, "/zeta/api/stubs", json(200, body -> structure.renameStub(
+                stub(object(body, "source")), text(body, "newName")), RENAME_FIELDS)::execute);
+        router.add(POST, "/zeta/api/stubs/move", json(200, body -> structure.moveStub(
                 stub(object(body, "source")), stubGroup(object(body, "destinationParent")),
-                text(body, "name")), TRANSFER_FIELDS);
-        json(router, POST, "/stubs/copy", 201, body -> structure.copyStub(
+                text(body, "name")), TRANSFER_FIELDS)::execute);
+        router.add(POST, "/zeta/api/stubs/copy", json(201, body -> structure.copyStub(
                 stub(object(body, "source")), stubGroup(object(body, "destinationParent")),
-                text(body, "name")), TRANSFER_FIELDS);
-        delete(router, "/stubs", query -> structure.deleteStub(stub(query)), "project", "scenario", "stub");
+                text(body, "name")), TRANSFER_FIELDS)::execute);
+        router.add(DELETE, "/zeta/api/stubs", delete(query -> structure.deleteStub(stub(query)),
+                "project", "scenario", "stub")::execute);
 
-        json(router, POST, "/stub-groups", 201, body -> structure.createStubGroup(
-                stubGroup(object(body, "parent")), text(body, "name")), CREATE_FIELDS);
-        json(router, PATCH, "/stub-groups", 200, body -> structure.renameStubGroup(
-                stubGroup(object(body, "source")), text(body, "newName")), RENAME_FIELDS);
-        json(router, POST, "/stub-groups/move", 200, body -> structure.moveStubGroup(
+        router.add(POST, "/zeta/api/stub-groups", json(201, body -> structure.createStubGroup(
+                stubGroup(object(body, "parent")), text(body, "name")), CREATE_FIELDS)::execute);
+        router.add(PATCH, "/zeta/api/stub-groups", json(200, body -> structure.renameStubGroup(
+                stubGroup(object(body, "source")), text(body, "newName")), RENAME_FIELDS)::execute);
+        router.add(POST, "/zeta/api/stub-groups/move", json(200, body -> structure.moveStubGroup(
                 stubGroup(object(body, "source")), stubGroup(object(body, "destinationParent")),
-                text(body, "name")), TRANSFER_FIELDS);
-        json(router, POST, "/stub-groups/copy", 201, body -> structure.copyStubGroup(
+                text(body, "name")), TRANSFER_FIELDS)::execute);
+        router.add(POST, "/zeta/api/stub-groups/copy", json(201, body -> structure.copyStubGroup(
                 stubGroup(object(body, "source")), stubGroup(object(body, "destinationParent")),
-                text(body, "name")), TRANSFER_FIELDS);
-        delete(router, "/stub-groups", query -> structure.deleteStubGroup(stubGroup(query)),
-                "project", "scenario", "stubGroup");
+                text(body, "name")), TRANSFER_FIELDS)::execute);
+        router.add(DELETE, "/zeta/api/stub-groups", delete(query -> structure.deleteStubGroup(stubGroup(query)),
+                "project", "scenario", "stubGroup")::execute);
     }
 
-    private static void json(Router router, RequestMethod method, String path, int status,
-                             Function<ObjectNode, Map<String, Object>> operation, String... fields) {
-        CatalogFileRoutes.add(router, method, path, status, request -> {
+    private static AdminTask json(int status,
+                                  Function<ObjectNode, Map<String, Object>> operation, String... fields) {
+        return CatalogFileRoutes.operation(status, request -> {
             CatalogRequests.query(request);
             return operation.apply(CatalogRequests.json(request, fields));
         });
     }
 
-    private static void delete(Router router, String path, Function<ObjectNode, Map<String, Object>> operation,
-                               String... fields) {
-        CatalogFileRoutes.add(router, DELETE, path, 200, request -> {
+    private static AdminTask delete(Function<ObjectNode, Map<String, Object>> operation, String... fields) {
+        return CatalogFileRoutes.operation(200, request -> {
             CatalogRequestBody.requireEmpty(request);
             return operation.apply(CatalogRequests.query(request, fields));
         });

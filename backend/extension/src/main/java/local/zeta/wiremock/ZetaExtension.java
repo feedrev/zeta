@@ -143,6 +143,8 @@ public final class ZetaExtension implements AdminApiExtension, ServeEventListene
     @Override
     public void contributeAdminApiRoutes(Router router) {
         if (catalog != null) {
+            // WireMock 3.13.2 looks up the URL template by AdminTask class.
+            // Keep a separate ::execute reference at each Catalog router.add call.
             new CatalogReadRoutes(catalog).register(router);
             new CatalogStructureRoutes(catalogStructure()).register(router);
             new CatalogDocumentRoutes(catalog, this).register(router);

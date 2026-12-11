@@ -55,7 +55,7 @@ public final class CatalogRequestBody {
     }
 
     private static String header(Request request, String name, String code) {
-        List<String> values = request.header(name).values();
+        List<String> values = request.header(name).getValues();
         if (values.isEmpty()) return null;
         if (values.size() != 1) {
             throw new InvalidRequestException(415, code, name + " must occur only once");

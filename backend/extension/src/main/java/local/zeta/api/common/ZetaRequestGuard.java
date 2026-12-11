@@ -53,7 +53,7 @@ public final class ZetaRequestGuard implements AdminRequestFilterV2 {
 
     private static String singleHeader(Request request, String name) {
         if (!hasHeader(request, name)) return null;
-        List<String> values = request.header(name).values();
+        List<String> values = request.header(name).getValues();
         if (values.size() != 1 || values.get(0) == null) throw new IllegalArgumentException();
         String value = values.get(0);
         int start = 0, end = value.length();

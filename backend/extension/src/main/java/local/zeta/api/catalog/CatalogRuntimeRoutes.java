@@ -1,6 +1,7 @@
 package local.zeta.api.catalog;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.github.tomakehurst.wiremock.admin.AdminTask;
 import com.github.tomakehurst.wiremock.admin.Router;
 import com.github.tomakehurst.wiremock.http.Request;
 import com.github.tomakehurst.wiremock.http.RequestMethod;
@@ -25,13 +26,14 @@ public final class CatalogRuntimeRoutes {
     }
 
     public void register(Router router) {
-        CatalogReadRoutes.get(router, "/runtime", this::state);
-        command(router, "/runtime/activate", request -> extension.activateCatalogScenario(
-                CatalogAddresses.scenario(CatalogRequests.json(request, "project", "scenario"))));
-        command(router, "/runtime/stop", request -> {
+        router.add(RequestMethod.GET, "/zeta/api/runtime", CatalogReadRoutes.get(this::state)::execute);
+        router.add(RequestMethod.POST, "/zeta/api/runtime/activate", command(request ->
+                extension.activateCatalogScenario(
+                        CatalogAddresses.scenario(CatalogRequests.json(request, "project", "scenario"))))::execute);
+        router.add(RequestMethod.POST, "/zeta/api/runtime/stop", command(request -> {
             CatalogRequestBody.requireEmpty(request);
             return extension.stopScenario();
-        });
+        })::execute);
     }
 
     private ResponseDefinition state(Request request) {
@@ -43,8 +45,8 @@ public final class CatalogRuntimeRoutes {
         return CatalogResponses.runtimeState(extension.scenarioState(), "true".equals(flag));
     }
 
-    private static void command(Router router, String path, Function<Request, Map<String, Object>> operation) {
-        router.add(RequestMethod.POST, "/zeta/api" + path, (admin, event, params) -> {
+    private static AdminTask command(Function<Request, Map<String, Object>> operation) {
+        return (admin, event, params) -> {
             try {
                 Request request = event.getRequest();
                 CatalogRequests.query(request);
@@ -58,6 +60,6 @@ public final class CatalogRuntimeRoutes {
             } catch (RuntimeException failure) {
                 return CatalogResponses.internalFailure(failure);
             }
-        });
+        };
     }
 }

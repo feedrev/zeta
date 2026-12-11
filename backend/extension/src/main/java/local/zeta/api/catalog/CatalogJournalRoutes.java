@@ -1,6 +1,7 @@
 package local.zeta.api.catalog;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.github.tomakehurst.wiremock.admin.AdminTask;
 import com.github.tomakehurst.wiremock.admin.Router;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.common.url.PathParams;
@@ -28,14 +29,13 @@ public final class CatalogJournalRoutes {
     }
 
     public void register(Router router) {
-        route(router, RequestMethod.GET, "/requests", (request, params) -> list(request));
-        route(router, RequestMethod.GET, "/requests/{id}", this::detail);
-        route(router, RequestMethod.DELETE, "/requests", (request, params) -> clear(request));
+        router.add(RequestMethod.GET, "/zeta/api/requests", task((request, params) -> list(request))::execute);
+        router.add(RequestMethod.GET, "/zeta/api/requests/{id}", task(this::detail)::execute);
+        router.add(RequestMethod.DELETE, "/zeta/api/requests", task((request, params) -> clear(request))::execute);
     }
 
-    private static void route(Router router, RequestMethod method, String path,
-                              BiFunction<Request, PathParams, ResponseDefinition> handler) {
-        router.add(method, "/zeta/api" + path, (admin, event, params) -> {
+    private static AdminTask task(BiFunction<Request, PathParams, ResponseDefinition> handler) {
+        return (admin, event, params) -> {
             try {
                 Request request = event.getRequest();
                 CatalogRequestBody.requireEmpty(request);
@@ -49,7 +49,7 @@ public final class CatalogJournalRoutes {
             } catch (RuntimeException failure) {
                 return CatalogResponses.internalFailure(failure);
             }
-        });
+        };
     }
 
     private ResponseDefinition list(Request request) {

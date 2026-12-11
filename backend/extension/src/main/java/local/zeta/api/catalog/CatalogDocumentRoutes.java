@@ -17,11 +17,11 @@ public final class CatalogDocumentRoutes {
     }
 
     public void register(Router router) {
-        CatalogFileRoutes.add(router, RequestMethod.PUT, "/stubs/mapping", 200, request ->
+        router.add(RequestMethod.PUT, "/zeta/api/stubs/mapping", CatalogFileRoutes.operation(200, request ->
                 extension.saveCatalogMapping(CatalogAddresses.stubQuery(request),
-                        CatalogRequestBody.mapping(request, catalog)));
-        CatalogFileRoutes.add(router, RequestMethod.PUT, "/stubs/body", 200, request ->
+                        CatalogRequestBody.mapping(request, catalog)))::execute);
+        router.add(RequestMethod.PUT, "/zeta/api/stubs/body", CatalogFileRoutes.operation(200, request ->
                 extension.saveCatalogBody(CatalogAddresses.stubQuery(request),
-                        CatalogRequestBody.binary(request, catalog)));
+                        CatalogRequestBody.binary(request, catalog)))::execute);
     }
 }

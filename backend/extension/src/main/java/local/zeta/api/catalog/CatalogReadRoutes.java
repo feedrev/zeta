@@ -3,6 +3,7 @@ package local.zeta.api.catalog;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.github.tomakehurst.wiremock.admin.AdminTask;
 import com.github.tomakehurst.wiremock.admin.Router;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.http.Request;
@@ -27,15 +28,17 @@ public final class CatalogReadRoutes {
     }
 
     public void register(Router router) {
-        get(router, "/projects", this::projects);
-        get(router, "/scenarios/tree", request -> CatalogTrees.scenarios(catalog, CatalogAddresses.scenarioTreeGroup(request)));
-        get(router, "/stubs/tree", request -> CatalogTrees.stubs(catalog, CatalogAddresses.stubTreeGroup(request)));
-        get(router, "/stubs/mapping", this::mapping);
-        get(router, "/stubs/body", this::body);
+        router.add(RequestMethod.GET, "/zeta/api/projects", get(this::projects)::execute);
+        router.add(RequestMethod.GET, "/zeta/api/scenarios/tree", get(request ->
+                CatalogTrees.scenarios(catalog, CatalogAddresses.scenarioTreeGroup(request)))::execute);
+        router.add(RequestMethod.GET, "/zeta/api/stubs/tree", get(request ->
+                CatalogTrees.stubs(catalog, CatalogAddresses.stubTreeGroup(request)))::execute);
+        router.add(RequestMethod.GET, "/zeta/api/stubs/mapping", get(this::mapping)::execute);
+        router.add(RequestMethod.GET, "/zeta/api/stubs/body", get(this::body)::execute);
     }
 
-    static void get(Router router, String path, Function<Request, ResponseDefinition> read) {
-        router.add(RequestMethod.GET, "/zeta/api" + path, (admin, event, params) -> {
+    static AdminTask get(Function<Request, ResponseDefinition> read) {
+        return (admin, event, params) -> {
             try {
                 Request request = event.getRequest();
                 CatalogRequestBody.requireEmpty(request);
@@ -47,7 +50,7 @@ public final class CatalogReadRoutes {
             } catch (RuntimeException failure) {
                 return CatalogResponses.internalFailure(failure);
             }
-        });
+        };
     }
 
     private ResponseDefinition projects(Request request) {
