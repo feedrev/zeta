@@ -8,8 +8,8 @@ import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystemException;
 import java.nio.file.LinkOption;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SecureDirectoryStream;
 import java.nio.file.StandardOpenOption;
@@ -79,6 +79,8 @@ public final class WorkspaceFileWriter {
             var permissions = original == null ? null : original.readAttributes().permissions();
             Path temporary = file.getFileSystem().getPath(".zeta-" + UUID.randomUUID() + ".tmp");
             boolean created = false;
+            Object originalKey;
+            Object stagedKey;
             try {
                 try (SeekableByteChannel output = directory.newByteChannel(temporary,
                         Set.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS),
@@ -90,26 +92,33 @@ public final class WorkspaceFileWriter {
                     if (output instanceof FileChannel) ((FileChannel) output).force(true);
                 }
                 SecureFileAccess.requireRegularFile(directory, name);
-                // SecureDirectoryStream.move has ATOMIC_MOVE semantics and operates
-                // relative to the open parent, so a replaced path cannot redirect it.
-                if (reportPublication) {
-                    replaceWithOutcome(directory, temporary, name);
-                } else {
-                    directory.move(temporary, directory, name);
-                }
-                published = true;
-                created = false;
-            } finally {
-                if (created) {
-                    try {
-                        directory.deleteFile(temporary);
-                    } catch (IOException cleanupFailure) {
-                        if (!reportPublication || !(cleanupFailure instanceof NoSuchFileException)) {
-                            cleanupFailure.printStackTrace(System.err);
-                        }
-                    }
-                }
+                originalKey = SecureFileAccess.readAttributes(directory, name).fileKey();
+                stagedKey = SecureFileAccess.readAttributes(directory, temporary).fileKey();
+            } catch (IOException | RuntimeException failure) {
+                if (created) cleanupTemporary(directory, temporary, failure);
+                throw failure;
             }
+
+            try {
+                // SecureDirectoryStream.move has ATOMIC_MOVE semantics and uses the open parent.
+                directory.move(temporary, directory, name);
+            } catch (IOException | RuntimeException failure) {
+                ReplacementOutcome outcome = replacementOutcome(directory, temporary, name, originalKey, stagedKey,
+                        failure);
+                if (outcome == ReplacementOutcome.UNCHANGED) {
+                    cleanupTemporary(directory, temporary, failure);
+                    throw failure;
+                }
+                if (outcome == ReplacementOutcome.UNKNOWN) {
+                    failure.addSuppressed(new FileSystemException(file.toString(), file.resolveSibling(temporary).toString(),
+                            "Could not confirm file replacement. The temporary path was left untouched"));
+                }
+                if (reportPublication) {
+                    throw new WorkspaceWriteException(outcome == ReplacementOutcome.PUBLISHED, failure);
+                }
+                throw failure;
+            }
+            published = true;
         } catch (IOException | RuntimeException failure) {
             if (reportPublication && published) {
                 throw new WorkspaceWriteException(true, failure);
@@ -118,27 +127,34 @@ public final class WorkspaceFileWriter {
         }
     }
 
-    private static void replaceWithOutcome(SecureDirectoryStream<Path> directory, Path staged, Path target)
-            throws IOException {
-        Object originalKey = SecureFileAccess.readAttributes(directory, target).fileKey();
-        Object stagedKey = SecureFileAccess.readAttributes(directory, staged).fileKey();
+    private static ReplacementOutcome replacementOutcome(SecureDirectoryStream<Path> directory, Path staged,
+                                                          Path target, Object originalKey, Object stagedKey,
+                                                          Exception moveFailure) {
         try {
-            directory.move(staged, directory, target);
-        } catch (IOException | RuntimeException failure) {
-            BasicFileAttributes targetAfter;
-            BasicFileAttributes stagedAfter;
-            try {
-                targetAfter = SecureFileAccess.attributesIfPresent(directory, target);
-                stagedAfter = SecureFileAccess.attributesIfPresent(directory, staged);
-            } catch (IOException | RuntimeException inspectionFailure) {
-                if (inspectionFailure != failure) failure.addSuppressed(inspectionFailure);
-                throw new WorkspaceWriteException(false, failure);
-            }
+            BasicFileAttributes targetAfter = SecureFileAccess.attributesIfPresent(directory, target);
+            BasicFileAttributes stagedAfter = SecureFileAccess.attributesIfPresent(directory, staged);
             if (matchesFile(originalKey, targetAfter) && matchesFile(stagedKey, stagedAfter)) {
-                throw failure;
+                return ReplacementOutcome.UNCHANGED;
             }
-            throw new WorkspaceWriteException(stagedAfter == null && matchesFile(stagedKey, targetAfter), failure);
+            if (stagedAfter == null && matchesFile(stagedKey, targetAfter)) {
+                return ReplacementOutcome.PUBLISHED;
+            }
+        } catch (IOException | RuntimeException inspectionFailure) {
+            if (inspectionFailure != moveFailure) moveFailure.addSuppressed(inspectionFailure);
         }
+        return ReplacementOutcome.UNKNOWN;
+    }
+
+    private static void cleanupTemporary(SecureDirectoryStream<Path> directory, Path temporary, Exception failure) {
+        try {
+            directory.deleteFile(temporary);
+        } catch (IOException | RuntimeException cleanupFailure) {
+            if (cleanupFailure != failure) failure.addSuppressed(cleanupFailure);
+        }
+    }
+
+    private enum ReplacementOutcome {
+        UNCHANGED, PUBLISHED, UNKNOWN
     }
 
     private static boolean matchesFile(Object fileKey, BasicFileAttributes attributes) {
