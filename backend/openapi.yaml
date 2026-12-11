@@ -4,7 +4,12 @@ info:
   title: Zeta HTTP API
   version: 0.1.0
   description: |
-    Ручная спецификация существующих 18 операций Zeta поверх WireMock 3.13.2. Для AI-агентов с MCP или
+    В техническом окружении Catalog доступны пять GET-операций с тегом Catalog.
+    У каждой операции указаны собственные серверы. Тела запросов, повторяющиеся
+    и неизвестные параметры запрещены. Значения query кодируются в UTF-8 один раз.
+    Все ответы этих операций содержат Cache-Control: no-store.
+
+    Остальные 18 операций относятся к штатному legacy-окружению. Для AI-агентов с MCP или
     без него: сценарии, файлы и attributed journal. Административный API предназначен для доверенного
     окружения; Zeta не реализует собственную HTTP-аутентификацию. Deployment может защищать native admin
     API отдельно. Схема не обещает uniform native WireMock/Jetty errors, транзакционность, rollback или
@@ -73,6 +78,8 @@ servers:
           Пример нужно заменить реальным host.
 security: []
 tags:
+  - name: Catalog
+    description: Чтение проектов, деревьев и документов в техническом запуске Catalog.
   - name: Scenarios
     description: Список/состояние, activation и stop. Общий native reset может затронуть mappings других
       native clients.
@@ -85,6 +92,191 @@ tags:
     description: Native attributed ServeEvents, фильтрация/detail/clear; bounded mutable history, не собственное
       durable хранилище.
 paths:
+  /projects:
+    servers:
+      - url: http://127.0.0.1:18083/__admin/zeta/api
+        description: Catalog dev
+      - url: http://127.0.0.1:18084/__admin/zeta/api
+        description: Catalog demo
+    get:
+      operationId: listCatalogProjects
+      tags: [Catalog]
+      summary: Список проектов
+      parameters:
+        - $ref: '#/components/parameters/RequestOrigin'
+        - $ref: '#/components/parameters/FetchSite'
+        - $ref: '#/components/parameters/ZetaRequest'
+      responses:
+        '200':
+          description: Список проектов
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CatalogNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogProjectList'
+        '400':
+          $ref: '#/components/responses/Catalog400'
+        '403':
+          $ref: '#/components/responses/Catalog403'
+        '500':
+          $ref: '#/components/responses/Catalog500'
+  /scenarios/tree:
+    servers:
+      - url: http://127.0.0.1:18083/__admin/zeta/api
+        description: Catalog dev
+      - url: http://127.0.0.1:18084/__admin/zeta/api
+        description: Catalog demo
+    get:
+      operationId: getScenarioTree
+      tags: [Catalog]
+      summary: Дерево групп и сценариев проекта
+      parameters:
+        - $ref: '#/components/parameters/RequestOrigin'
+        - $ref: '#/components/parameters/FetchSite'
+        - $ref: '#/components/parameters/ZetaRequest'
+        - $ref: '#/components/parameters/CatalogProject'
+        - $ref: '#/components/parameters/CatalogScenarioGroup'
+      responses:
+        '200':
+          description: Дерево групп и сценариев проекта
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CatalogNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogScenarioTree'
+        '400':
+          $ref: '#/components/responses/Catalog400'
+        '403':
+          $ref: '#/components/responses/Catalog403'
+        '404':
+          $ref: '#/components/responses/Catalog404'
+        '409':
+          $ref: '#/components/responses/Catalog409'
+        '422':
+          $ref: '#/components/responses/Catalog422'
+        '500':
+          $ref: '#/components/responses/Catalog500'
+  /stubs/tree:
+    servers:
+      - url: http://127.0.0.1:18083/__admin/zeta/api
+        description: Catalog dev
+      - url: http://127.0.0.1:18084/__admin/zeta/api
+        description: Catalog demo
+    get:
+      operationId: getStubTree
+      tags: [Catalog]
+      summary: Дерево групп и заглушек сценария
+      parameters:
+        - $ref: '#/components/parameters/RequestOrigin'
+        - $ref: '#/components/parameters/FetchSite'
+        - $ref: '#/components/parameters/ZetaRequest'
+        - $ref: '#/components/parameters/CatalogProject'
+        - $ref: '#/components/parameters/CatalogScenario'
+        - $ref: '#/components/parameters/CatalogStubGroup'
+      responses:
+        '200':
+          description: Дерево групп и заглушек сценария
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CatalogNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogStubTree'
+        '400':
+          $ref: '#/components/responses/Catalog400'
+        '403':
+          $ref: '#/components/responses/Catalog403'
+        '404':
+          $ref: '#/components/responses/Catalog404'
+        '409':
+          $ref: '#/components/responses/Catalog409'
+        '422':
+          $ref: '#/components/responses/Catalog422'
+        '500':
+          $ref: '#/components/responses/Catalog500'
+  /stubs/mapping:
+    servers:
+      - url: http://127.0.0.1:18083/__admin/zeta/api
+        description: Catalog dev
+      - url: http://127.0.0.1:18084/__admin/zeta/api
+        description: Catalog demo
+    get:
+      operationId: getStubMapping
+      tags: [Catalog]
+      summary: Исходный текст mapping в UTF-8
+      parameters:
+        - $ref: '#/components/parameters/RequestOrigin'
+        - $ref: '#/components/parameters/FetchSite'
+        - $ref: '#/components/parameters/ZetaRequest'
+        - $ref: '#/components/parameters/CatalogProject'
+        - $ref: '#/components/parameters/CatalogScenario'
+        - $ref: '#/components/parameters/CatalogStub'
+      responses:
+        '200':
+          description: Исходный текст mapping в UTF-8
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CatalogNoStore'
+          content:
+            text/plain:
+              schema:
+                type: string
+                description: Исходный JSON без переформатирования. Content-Type содержит charset=utf-8.
+        '400':
+          $ref: '#/components/responses/Catalog400'
+        '403':
+          $ref: '#/components/responses/Catalog403'
+        '404':
+          $ref: '#/components/responses/Catalog404'
+        '409':
+          $ref: '#/components/responses/Catalog409'
+        '422':
+          $ref: '#/components/responses/Catalog422'
+        '500':
+          $ref: '#/components/responses/Catalog500'
+  /stubs/body:
+    servers:
+      - url: http://127.0.0.1:18083/__admin/zeta/api
+        description: Catalog dev
+      - url: http://127.0.0.1:18084/__admin/zeta/api
+        description: Catalog demo
+    get:
+      operationId: getStubBody
+      tags: [Catalog]
+      summary: Точные байты тела ответа, включая пустое тело
+      parameters:
+        - $ref: '#/components/parameters/RequestOrigin'
+        - $ref: '#/components/parameters/FetchSite'
+        - $ref: '#/components/parameters/ZetaRequest'
+        - $ref: '#/components/parameters/CatalogProject'
+        - $ref: '#/components/parameters/CatalogScenario'
+        - $ref: '#/components/parameters/CatalogStub'
+      responses:
+        '200':
+          description: Точные байты тела ответа, включая пустое тело
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CatalogNoStore'
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        '400':
+          $ref: '#/components/responses/Catalog400'
+        '403':
+          $ref: '#/components/responses/Catalog403'
+        '404':
+          $ref: '#/components/responses/Catalog404'
+        '409':
+          $ref: '#/components/responses/Catalog409'
+        '422':
+          $ref: '#/components/responses/Catalog422'
+        '500':
+          $ref: '#/components/responses/Catalog500'
   /requests:
     parameters:
       - $ref: '#/components/parameters/RequestOrigin'
@@ -1782,7 +1974,130 @@ paths:
                   path: reply.txt
                   content: ok
 components:
+  headers:
+    CatalogNoStore:
+      required: true
+      schema: {type: string, const: no-store}
   schemas:
+    CatalogProjectList:
+      type: object
+      additionalProperties: false
+      required: [projects]
+      properties:
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogProjectAddress'
+    CatalogProjectAddress:
+      type: object
+      additionalProperties: false
+      required: [project]
+      properties:
+        project: {type: string, minLength: 1}
+    CatalogScenarioAddress:
+      type: object
+      additionalProperties: false
+      required: [project, scenario]
+      properties:
+        project: {type: string, minLength: 1}
+        scenario: {type: string, minLength: 1}
+    CatalogScenarioGroupAddress:
+      type: object
+      additionalProperties: false
+      required: [project, scenarioGroup]
+      properties:
+        project: {type: string, minLength: 1}
+        scenarioGroup: {type: string}
+    CatalogStubAddress:
+      type: object
+      additionalProperties: false
+      required: [project, scenario, stub]
+      properties:
+        project: {type: string, minLength: 1}
+        scenario: {type: string, minLength: 1}
+        stub: {type: string, minLength: 1}
+    CatalogStubGroupAddress:
+      type: object
+      additionalProperties: false
+      required: [project, scenario, stubGroup]
+      properties:
+        project: {type: string, minLength: 1}
+        scenario: {type: string, minLength: 1}
+        stubGroup: {type: string}
+    CatalogScenarioTree:
+      type: object
+      additionalProperties: false
+      required: [root, nodes]
+      properties:
+        root:
+          $ref: '#/components/schemas/CatalogScenarioGroupAddress'
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogScenarioNode'
+    CatalogScenarioNode:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [kind, address, children]
+          properties:
+            kind: {const: GROUP}
+            address:
+              $ref: '#/components/schemas/CatalogScenarioGroupAddress'
+            children:
+              type: array
+              items:
+                $ref: '#/components/schemas/CatalogScenarioNode'
+        - type: object
+          additionalProperties: false
+          required: [kind, address]
+          properties:
+            kind: {type: string, enum: [SCENARIO, DAMAGED_SCENARIO]}
+            address:
+              $ref: '#/components/schemas/CatalogScenarioAddress'
+    CatalogStubTree:
+      type: object
+      additionalProperties: false
+      required: [root, nodes]
+      properties:
+        root:
+          $ref: '#/components/schemas/CatalogStubGroupAddress'
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogStubNode'
+    CatalogStubNode:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [kind, address, children]
+          properties:
+            kind: {const: GROUP}
+            address:
+              $ref: '#/components/schemas/CatalogStubGroupAddress'
+            children:
+              type: array
+              items:
+                $ref: '#/components/schemas/CatalogStubNode'
+        - type: object
+          additionalProperties: false
+          required: [kind, address]
+          properties:
+            kind: {type: string, enum: [STUB]}
+            address:
+              $ref: '#/components/schemas/CatalogStubAddress'
+    CatalogReadError:
+      type: object
+      required: [error]
+      additionalProperties: false
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          additionalProperties: false
+          properties:
+            code: {type: string}
+            message: {type: string}
     WorkspacePath:
       type: string
       minLength: 1
@@ -2569,6 +2884,38 @@ components:
       description: Отказ централизованной защиты до DTO/контроллера. Только error; никаких state/partial flags
         и отражения входных заголовков.
   parameters:
+    CatalogProject:
+      in: query
+      name: project
+      required: true
+      description: Ключ проекта.
+      schema: {type: string, minLength: 1}
+    CatalogScenario:
+      in: query
+      name: scenario
+      required: true
+      description: Полный путь сценария в проекте.
+      schema: {type: string, minLength: 1}
+    CatalogScenarioGroup:
+      in: query
+      name: scenarioGroup
+      required: false
+      description: Путь группы сценариев. Пустое значение или отсутствие параметра означает корень дерева.
+      allowEmptyValue: true
+      schema: {type: string}
+    CatalogStub:
+      in: query
+      name: stub
+      required: true
+      description: Полный путь заглушки в сценарии.
+      schema: {type: string, minLength: 1}
+    CatalogStubGroup:
+      in: query
+      name: stubGroup
+      required: false
+      description: Путь группы заглушек. Пустое значение или отсутствие параметра означает корень дерева.
+      allowEmptyValue: true
+      schema: {type: string}
     ReadFilePath:
       name: path
       in: query
@@ -2700,6 +3047,60 @@ components:
         const: '1'
       example: '1'
   responses:
+    Catalog400:
+      description: Некорректный запрос или адрес (INVALID_REQUEST, INVALID_PATH)
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CatalogNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CatalogReadError'
+    Catalog403:
+      description: Запрещённый origin или доступ (REQUEST_ORIGIN_DENIED, FORBIDDEN_PATH, ACCESS_DENIED)
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CatalogNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CatalogReadError'
+    Catalog404:
+      description: Объект не найден (NOT_FOUND)
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CatalogNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CatalogReadError'
+    Catalog409:
+      description: Конфликт типа объекта (NOT_DIRECTORY, NOT_FILE)
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CatalogNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CatalogReadError'
+    Catalog422:
+      description: Повреждённые данные или ограничения чтения (DAMAGED_SCENARIO, DAMAGED_STUB, INVALID_MAPPING, UNSUPPORTED_TEXT, FILE_TOO_LARGE)
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CatalogNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CatalogReadError'
+    Catalog500:
+      description: Ошибка файловой системы или внутренняя ошибка (IO_ERROR, INTERNAL_ERROR)
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CatalogNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CatalogReadError'
     InvalidRequest:
       description: '400 INVALID_REQUEST: ошибка параметров/body. Точные условия зависят от операции.'
       content:

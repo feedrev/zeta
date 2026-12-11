@@ -83,7 +83,7 @@ public final class ApiResponses {
     }
 
     public static ResponseDefinition requestOriginDenied() {
-        return error(403, "REQUEST_ORIGIN_DENIED", "Request origin is not permitted");
+        return CatalogResponses.error(new CatalogError(403, "REQUEST_ORIGIN_DENIED", "Request origin is not permitted"));
     }
 
     public static ResponseDefinition invalidRequest(String message) {

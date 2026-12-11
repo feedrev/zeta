@@ -64,7 +64,7 @@ public final class CatalogResponses {
         return error(new CatalogError(500, "INTERNAL_ERROR", "Unable to process the Catalog request."));
     }
 
-    private static ResponseDefinition error(CatalogError error) {
+    static ResponseDefinition error(CatalogError error) {
         ObjectNode response = JsonNodeFactory.instance.objectNode();
         response.set("error", error.json());
         return json(response, error.status());

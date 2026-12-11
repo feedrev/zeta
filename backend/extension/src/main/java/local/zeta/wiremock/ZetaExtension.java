@@ -1,6 +1,7 @@
 package local.zeta.wiremock;
 
 import local.zeta.api.ZetaApi;
+import local.zeta.api.catalog.CatalogReadRoutes;
 import local.zeta.catalog.Catalog;
 import local.zeta.catalog.ScenarioAddress;
 import local.zeta.catalog.StubAddress;
@@ -132,7 +133,9 @@ public final class ZetaExtension implements AdminApiExtension, ServeEventListene
 
     @Override
     public void contributeAdminApiRoutes(Router router) {
-        if (api != null) {
+        if (catalog != null) {
+            new CatalogReadRoutes(catalog).register(router);
+        } else {
             api.contributeAdminApiRoutes(router);
             uiRoutes.register(router);
         }
