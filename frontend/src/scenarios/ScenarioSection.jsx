@@ -1,4 +1,5 @@
 import React from 'react';
+import ClipboardStatus from '../components/ClipboardStatus.jsx';
 import ScenarioEditors from './ScenarioEditors.jsx';
 import TreeActions from './TreeActions.jsx';
 import ScenarioTree from './ScenarioTree.jsx';
@@ -15,6 +16,13 @@ export default function ScenarioSection({ side, projectPending, project, activeS
           {panel.selected ?? 'Сценарий не выбран'}
         </span>
       </div>
+      {panel.clipboard && (
+        <div className="scenario-clipboard-bar">
+          <ClipboardStatus clipboard={panel.clipboard} />
+          <button type="button" className="compact-button" disabled={projectPending}
+            onClick={panel.clearClipboard} aria-label="Очистить буфер">Очистить</button>
+        </div>
+      )}
       <div className="scenario-body">
         <nav className="scenario-tree" aria-label={`${project} · дерево сценариев`}>
           {!tree ? <p className="empty-scenario" role="status">Загрузка сценариев…</p>

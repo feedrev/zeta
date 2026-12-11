@@ -2,13 +2,32 @@ function inside(path, group) {
   return path.startsWith(group + '/');
 }
 
-export function containsDocument(field, source, document) {
-  if (source.project !== document.project) return false;
-  if (field === 'scenarioGroup') return inside(document.scenario, source.scenarioGroup);
-  if (source.scenario !== document.scenario) return false;
+// A group prefix must end at a path boundary, e.g. orders does not contain orders-v2.
+export function containsAddress(field, source, address) {
+  if (source.project !== address.project) return false;
+  if (field === 'scenarioGroup') {
+    return address.scenarioGroup === source.scenarioGroup ||
+      inside(address.scenarioGroup ?? address.scenario, source.scenarioGroup);
+  }
+  if (source.scenario !== address.scenario) return false;
   if (field === 'scenario') return true;
-  if (field === 'stubGroup') return inside(document.stub, source.stubGroup);
-  return document.stub === source.stub;
+  if (field === 'stubGroup') {
+    return address.stubGroup === source.stubGroup ||
+      inside(address.stubGroup ?? address.stub ?? '', source.stubGroup);
+  }
+  return address.stub === source.stub;
+}
+
+export function updateAddress(field, source, destination, address) {
+  if (!containsAddress(field, source, address)) return address;
+  if (!destination) return null;
+  if (field === 'scenario') return { ...address, scenario: destination.scenario };
+  if (field === 'stub') return destination;
+  const path = field === 'scenarioGroup' ? 'scenario' : 'stub';
+  const key = address[field] !== undefined ? field : path;
+  const next = { ...address, [key]: destination[field] + address[key].slice(source[field].length) };
+  if (field === 'stubGroup') next.scenario = destination.scenario;
+  return next;
 }
 
 export function revealParent(panel, parent, created) {
@@ -23,26 +42,23 @@ export function revealParent(panel, parent, created) {
 
 export function changeNavigation(panel, field, source, destination) {
   if (field === 'stub') return panel;
-  const from = source[field];
-  const to = destination?.[field];
-  function replace(path) {
-    if (!path || (path !== from && !inside(path, from))) return path;
-    return to ? to + path.slice(from.length) : null;
+  function scenarioPath(scenario) {
+    if (!scenario) return null;
+    return updateAddress(field, source, destination, { project: source.project, scenario })?.scenario ?? null;
   }
 
   const collapsedGroups = new Set();
   for (const key of panel.collapsedGroups) {
     const [type, path, group] = JSON.parse(key);
-    if (type === 'scenarioGroup') {
-      const next = field === 'scenarioGroup' ? replace(path) : path;
-      if (next) collapsedGroups.add(JSON.stringify([type, next]));
-    } else {
-      const scenario = field === 'stubGroup' ? path : replace(path);
-      const next = field === 'stubGroup' && path === source.scenario ? replace(group) : group;
-      if (scenario && next) collapsedGroups.add(JSON.stringify([type, scenario, next]));
-    }
+    const address = type === 'scenarioGroup'
+      ? { project: source.project, scenarioGroup: path }
+      : { project: source.project, scenario: path, stubGroup: group };
+    const next = updateAddress(field, source, destination, address);
+    if (!next) continue;
+    collapsedGroups.add(JSON.stringify(type === 'scenarioGroup'
+      ? [type, next.scenarioGroup] : [type, next.scenario, next.stubGroup]));
   }
   if (field === 'stubGroup') return { ...panel, collapsedGroups };
-  const expanded = new Set([...panel.expanded].map(replace).filter(Boolean));
-  return { ...panel, collapsedGroups, expanded, selected: replace(panel.selected) };
+  const expanded = new Set([...panel.expanded].map(scenarioPath).filter(Boolean));
+  return { ...panel, collapsedGroups, expanded, selected: scenarioPath(panel.selected) };
 }

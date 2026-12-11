@@ -397,6 +397,8 @@ button:focus-visible, select:focus-visible {
 input:focus-visible, textarea:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .responses-searchbar input::placeholder { color: var(--text-secondary); }
 .responses-statusbar, .scenario-clipboard-bar { display: flex; justify-content: space-between; gap: 8px; min-width: 0; padding: 3px 8px; border-bottom: 1px solid var(--border-color); color: var(--text-secondary); font-size: 10px; }
+.scenario-clipboard-bar { align-items: center; }
+.scenario-clipboard-bar .compact-button { flex-shrink: 0; }
 .clipboard-status { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .responses-grid { flex: 1; width: 100%; min-width: 0; min-height: 0; }
 .response-selection { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }

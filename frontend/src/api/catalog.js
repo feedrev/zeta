@@ -72,3 +72,10 @@ export function renameTreeItem(field, source, newName) {
 export function deleteTreeItem(field, address) {
   return requestJson(treeRoutes[field], { method: 'DELETE', query: address });
 }
+
+export function transferTreeItem(operation, field, source, destinationParent, name) {
+  return requestJson(treeRoutes[field] + '/' + operation, {
+    method: 'POST', body: { source, destinationParent, name },
+    expectedStatus: operation === 'copy' ? 201 : 200,
+  });
+}

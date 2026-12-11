@@ -1,18 +1,32 @@
-import { useState } from 'react';
-import { containsDocument } from './scenarios/treeNavigation.js';
-import { createProject, deleteProject, renameProject, createTreeItem, renameTreeItem, deleteTreeItem } from './api/catalog.js';
+import { useEffect, useState } from 'react';
+import { containsAddress, updateAddress } from './scenarios/treeNavigation.js';
+import { createProject, deleteProject, renameProject, createTreeItem, renameTreeItem, deleteTreeItem, transferTreeItem } from './api/catalog.js';
 
 export default function useCatalogActions({ project, projects, runtime, setProject, changeAddress, trees, panels, saving }) {
+  const [clipboard, setClipboard] = useState(null);
+  useEffect(() => { setClipboard(null); }, [project]);
+
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
   const busy = saving || pending || projects.status === 'loading' || runtime.status === 'loading';
 
-  function refreshTree(field, address) {
-    if (field === 'stub' || field === 'stubGroup') trees.loadStubs(address, true);
-    else trees.retry();
+  function refreshTree(field, source, parent) {
+    if (field !== 'stub' && field !== 'stubGroup') {
+      trees.retry();
+      return;
+    }
+    trees.loadStubs(source, true);
+    if (parent && parent.scenario !== source.scenario) trees.loadStubs(parent, true);
   }
 
-  async function run(kind, send, field = 'project', address) {
+  function changeSource(field, source, target) {
+    panels.forEach(panel => panel.changeNavigation(field, source, target));
+    if (!clipboard) return;
+    const address = updateAddress(field, source, target, clipboard.address);
+    setClipboard(address ? { ...clipboard, address } : null);
+  }
+
+  async function run(kind, send, field = 'project', address, parent) {
     if (busy) return;
     setPending(true);
     setMessage('');
@@ -35,21 +49,22 @@ export default function useCatalogActions({ project, projects, runtime, setProje
 
     if (result?.state && !unknown) runtime.replace(result.state);
     if (unknown) {
+      setClipboard(null);
       messages.push('Результат операции неизвестен. Проверьте обновлённые данные и состояние Runtime.');
       if (field === 'project') projects.retry();
       runtime.refresh(result?.state);
-      if (project) refreshTree(field, address);
+      if (project) refreshTree(field, address, parent);
     } else if (changed === true) {
       if (field === 'project') {
         if (kind === 'create') setProject(destination);
         else changeAddress(kind === 'delete' ? '' : destination);
         projects.retry();
       } else {
-        if (kind !== 'create') {
-          const target = kind === 'delete' ? null : result.address;
-          panels.forEach(panel => panel.changeNavigation(field, address, target));
+        if (kind === 'move' || kind === 'rename' || kind === 'delete') {
+          changeSource(field, address, kind === 'delete' ? null : result.address);
         }
-        refreshTree(field, address);
+        if (kind === 'move') setClipboard(null);
+        refreshTree(field, kind === 'copy' ? parent : address, parent);
       }
       if (!result.state) runtime.retry();
       if (failure) messages.push('Изменение в Catalog выполнено.');
@@ -86,8 +101,34 @@ export default function useCatalogActions({ project, projects, runtime, setProje
     }
   }
 
+  function hasOpenDocuments(field, address) {
+    const open = panels.some(side => side.tabs.some(tab => containsAddress(field, address, tab.address)));
+    if (open) setMessage('Сначала закройте вкладки этого объекта и его дочерних заглушек в обеих панелях.');
+    return open;
+  }
+
+  async function paste(panel, parent) {
+    if (!clipboard || clipboard.address.project !== project) return;
+    const { operation, field, address } = clipboard;
+    if (operation === 'move' && hasOpenDocuments(field, address)) return;
+    const path = address[field];
+    const hint = operation === 'copy'
+      ? 'Копируется сохранённая версия без черновиков.'
+      : 'Перемещение может повлиять на активный сценарий.';
+    const name = window.prompt('Имя объекта при вставке. ' + hint, path.slice(path.lastIndexOf('/') + 1));
+    if (name === null) return;
+    const send = () => transferTreeItem(operation, field, address, parent, name);
+    const created = await run(operation, send, field, address, parent);
+    if (created) panel.revealParent(parent, created);
+  }
+
   async function changeItem(panel, kind, field, address) {
     if (busy) return;
+    if (kind === 'copy' || kind === 'move') {
+      setClipboard({ operation: kind, field, address });
+      return;
+    }
+    if (kind === 'paste') return paste(panel, address);
     if (kind === 'create') {
       const labels = { scenario: 'сценария', stub: 'заглушки', scenarioGroup: 'группы сценариев', stubGroup: 'группы заглушек' };
       const name = window.prompt('Имя ' + labels[field]);
@@ -97,10 +138,7 @@ export default function useCatalogActions({ project, projects, runtime, setProje
       return;
     }
 
-    if (panels.some(side => side.tabs.some(tab => containsDocument(field, address, tab.address)))) {
-      setMessage('Сначала закройте вкладки этого объекта и его дочерних заглушек в обеих панелях.');
-      return;
-    }
+    if (hasOpenDocuments(field, address)) return;
     const path = address[field];
     const location = field === 'stub' || field === 'stubGroup' ? address.scenario + ' / ' + path : path;
     const hint = ' Операция может повлиять на активный сценарий.';
@@ -112,5 +150,9 @@ export default function useCatalogActions({ project, projects, runtime, setProje
     }
   }
 
-  return { busy, pending, saving, changeItem, create, rename, remove, message, dismiss: () => setMessage('') };
+  return {
+    busy, pending, saving, changeItem, create, rename, remove,
+    clipboard, clearClipboard: () => setClipboard(null),
+    message, dismiss: () => setMessage(''),
+  };
 }
