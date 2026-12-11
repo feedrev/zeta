@@ -1,4 +1,5 @@
 import React, { useEffect, useId } from 'react';
+import TreeActions from './TreeActions.jsx';
 import Icon from '../Icons.jsx';
 
 function nameOf(path) {
@@ -9,16 +10,19 @@ function Chevron({ expanded }) {
   return <span className={expanded ? 'tree-chevron is-open' : 'tree-chevron'}><Icon name="chevron" /></span>;
 }
 
-function Group({ path, groupKey, panel, children }) {
+function Group({ field, address, groupKey, panel, children }) {
+  const path = address[field];
   const id = useId();
   const expanded = !panel.collapsedGroups.has(groupKey);
   return (
     <li>
-      <button type="button" className="scenario-tree-row folder-row" title={path}
-        aria-expanded={expanded} aria-controls={id} onClick={() => panel.toggleGroup(groupKey)}>
-        <Chevron expanded={expanded} />
-        <Icon name="folder" /><span className="tree-label">{nameOf(path)}</span>
-      </button>
+      <TreeActions panel={panel} field={field} address={address}>
+        <button type="button" className="scenario-tree-row folder-row" title={path}
+          aria-expanded={expanded} aria-controls={id} onClick={() => panel.toggleGroup(groupKey)}>
+          <Chevron expanded={expanded} />
+          <Icon name="folder" /><span className="tree-label">{nameOf(path)}</span>
+        </button>
+      </TreeActions>
       <ul id={id} hidden={!expanded}>{expanded && children}</ul>
     </li>
   );
@@ -30,16 +34,18 @@ function StubNodes({ nodes, panel }) {
     if (kind === 'GROUP') {
       const key = JSON.stringify(['stubGroup', address.scenario, address.stubGroup]);
       return (
-        <Group key={key} groupKey={key} path={address.stubGroup} panel={panel}>
+        <Group key={key} groupKey={key} field="stubGroup" address={address} panel={panel}>
           <StubNodes nodes={children} panel={panel} />
         </Group>
       );
     }
     return (
       <li key={address.stub} className="scenario-stub">
-        <div className="stub-name" title={address.stub}>
-          <Icon name="mapping" /><span className="tree-label">{nameOf(address.stub)}</span>
-        </div>
+        <TreeActions panel={panel} field="stub" address={address}>
+          <div className="stub-name" title={address.stub}>
+            <Icon name="mapping" /><span className="tree-label">{nameOf(address.stub)}</span>
+          </div>
+        </TreeActions>
         <div className="stub-file-actions">
           <button type="button" disabled={panel.projectPending} title={address.stub + ' · Mapping'}
             onClick={() => panel.openDocument(address, 'mapping')}><Icon name="mapping" />Mapping</button>
@@ -83,15 +89,17 @@ function ScenarioRow({ node, panel, activeScenario, stubs, loadStubs }) {
   const branch = stubs.get(scenario);
   return (
     <li>
-      <button type="button" className={'scenario-tree-row scenario-row' + (selected ? ' is-selected' : '')}
-        title={scenario} disabled={damaged} aria-pressed={selected} aria-expanded={expanded}
-        aria-controls={id} onClick={() => panel.toggleScenario(scenario)}>
-        {!damaged && <Chevron expanded={expanded} />}
-        <Icon name="scenario" /><span className="tree-label">{nameOf(scenario)}</span>
-        {damaged && <span className="stub-count">Повреждён</span>}
-        {branch?.nodes && <span className="stub-count">{countStubs(branch.nodes)}</span>}
-        {active && <span className="active-dot" role="img" aria-label="Активный сценарий" />}
-      </button>
+      <TreeActions panel={panel} field="scenario" address={node.address} damaged={damaged}>
+        <button type="button" className={'scenario-tree-row scenario-row' + (selected ? ' is-selected' : '')}
+          title={scenario} disabled={damaged} aria-pressed={selected} aria-expanded={expanded}
+          aria-controls={id} onClick={() => panel.toggleScenario(scenario)}>
+          {!damaged && <Chevron expanded={expanded} />}
+          <Icon name="scenario" /><span className="tree-label">{nameOf(scenario)}</span>
+          {damaged && <span className="stub-count">Повреждён</span>}
+          {branch?.nodes && <span className="stub-count">{countStubs(branch.nodes)}</span>}
+          {active && <span className="active-dot" role="img" aria-label="Активный сценарий" />}
+        </button>
+      </TreeActions>
       <ul id={id} className="scenario-stubs" hidden={!expanded}>
         {expanded && <StubTree address={node.address} branch={branch} panel={panel} loadStubs={loadStubs} />}
       </ul>
@@ -107,7 +115,7 @@ export default function ScenarioTree({ nodes, panel, activeScenario, stubs, load
         const path = node.address.scenarioGroup;
         const key = JSON.stringify(['scenarioGroup', path]);
         return (
-          <Group key={key} groupKey={key} path={path} panel={panel}>
+          <Group key={key} groupKey={key} field="scenarioGroup" address={node.address} panel={panel}>
             {renderNodes(node.children)}
           </Group>
         );

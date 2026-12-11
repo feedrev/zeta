@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { confirmSave, isDirty, saveSnapshot } from './documentSave.js';
+import { changeNavigation, revealParent } from './treeNavigation.js';
 import readStubDocument from './readStubDocument.js';
 
 const initial = {
@@ -117,6 +118,8 @@ export default function useScenarioPanel(project, runtime) {
     collapseEditor: kind => update(panel => ({ ...panel, collapsedEditor: kind })),
     restoreEditor: () => update(panel => ({ ...panel, collapsedEditor: null })),
     rememberEditorLayout: editorLayout => update(panel => ({ ...panel, editorLayout })),
+    revealParent: (parent, created) => update(panel => revealParent(panel, parent, created)),
+    changeNavigation: (field, source, destination) => update(panel => changeNavigation(panel, field, source, destination)),
     moveProject: (source, destination) => setProjects(previous => {
       const next = new Map(previous);
       next.delete(source);

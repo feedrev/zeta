@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import useScenarioPanel from './scenarios/useScenarioPanel.js';
 import useCatalogTrees from './scenarios/useCatalogTrees.js';
-import useProjectActions from './useProjectActions.js';
+import useCatalogActions from './useCatalogActions.js';
 import TopBar from './TopBar.jsx';
 import Workspace from './Workspace.jsx';
 import { listProjects } from './api/catalog.js';
@@ -48,10 +48,10 @@ export default function App() {
     setProject(destination);
   }
 
-  const hasDocuments = leftScenario.tabs.length > 0 || rightScenario.tabs.length > 0;
+  const panels = [leftScenario, rightScenario];
   const saving = leftScenario.saving || rightScenario.saving;
   const unsaved = saving || leftScenario.dirty || rightScenario.dirty;
-  const actions = useProjectActions({ project, projects, runtime, setProject, changeAddress, trees, hasDocuments, saving });
+  const actions = useCatalogActions({ project, projects, runtime, setProject, changeAddress, trees, panels, saving });
 
   useEffect(() => {
     if (!unsaved) return;
@@ -67,7 +67,8 @@ export default function App() {
     return {
       ...panel,
       openDocument: (address, kind) => panel.openDocument(address, kind, other.tabs),
-      saveBlocked: actions.busy,
+      changeItem: (kind, field, address) => actions.changeItem(panel, kind, field, address),
+      busy: actions.busy,
     };
   }
 

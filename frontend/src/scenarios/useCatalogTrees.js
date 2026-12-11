@@ -13,7 +13,7 @@ export default function useCatalogTrees(project) {
     }
     const controller = new AbortController();
     const { signal } = controller;
-    current.current = { project, signal, pending: new Set() };
+    current.current = { project, signal, pending: new Map() };
     setTree(null);
     readScenarioTree(project, signal).then(
       nodes => {
@@ -26,22 +26,25 @@ export default function useCatalogTrees(project) {
     return () => controller.abort();
   }, [project, attempt]);
 
-  const loadStubs = useCallback(address => {
+  const loadStubs = useCallback((address, reload = false) => {
     const { scenario } = address;
     const { project, signal, pending } = current.current;
-    if (address.project !== project || signal.aborted || pending.has(scenario)) return;
-    pending.add(scenario);
+    if (address.project !== project || signal.aborted || (!reload && pending.has(scenario))) return;
+    const request = readStubTree(address, signal);
+    pending.set(scenario, request);
     const update = branch => {
-      if (signal.aborted) return;
+      if (signal.aborted || pending.get(scenario) !== request) return;
       setTree(previous => ({
         ...previous, stubs: new Map(previous.stubs).set(scenario, branch),
       }));
     };
     update({ loading: true });
-    readStubTree(address, signal).then(
+    request.then(
       nodes => update({ nodes }),
       error => update({ error: error.message }),
-    ).finally(() => pending.delete(scenario));
+    ).finally(() => {
+      if (pending.get(scenario) === request) pending.delete(scenario);
+    });
   }, []);
 
   return {

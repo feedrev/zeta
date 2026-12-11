@@ -1,5 +1,6 @@
 import React from 'react';
 import ScenarioEditors from './ScenarioEditors.jsx';
+import TreeActions from './TreeActions.jsx';
 import ScenarioTree from './ScenarioTree.jsx';
 
 export default function ScenarioSection({ side, projectPending, project, activeScenario, panel, trees }) {
@@ -9,6 +10,7 @@ export default function ScenarioSection({ side, projectPending, project, activeS
   return (
     <div className="scenario-section">
       <div className="scenario-toolbar">
+        <TreeActions key={project} panel={panel} address={{ project, scenarioGroup: '' }} />
         <span className="selected-scenario-name" title={panel.selected}>
           {panel.selected ?? 'Сценарий не выбран'}
         </span>

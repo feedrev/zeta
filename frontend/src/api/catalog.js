@@ -53,3 +53,22 @@ export async function readBody(address, signal) {
 export function saveBody(address, bytes) {
   return requestJson('/stubs/body', { method: 'PUT', query: address, bytes });
 }
+
+const treeRoutes = {
+  scenario: '/scenarios',
+  scenarioGroup: '/scenario-groups',
+  stub: '/stubs',
+  stubGroup: '/stub-groups',
+};
+
+export function createTreeItem(field, parent, name) {
+  return requestJson(treeRoutes[field], { method: 'POST', body: { parent, name }, expectedStatus: 201 });
+}
+
+export function renameTreeItem(field, source, newName) {
+  return requestJson(treeRoutes[field], { method: 'PATCH', body: { source, newName } });
+}
+
+export function deleteTreeItem(field, address) {
+  return requestJson(treeRoutes[field], { method: 'DELETE', query: address });
+}

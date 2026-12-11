@@ -18,7 +18,7 @@ function DocumentContent({ tab, panel }) {
   }
   return <CodeEditor document={tab} session={tab.editorSession} value={tab.text}
     onChange={text => panel.changeDocument(tab, text)}
-    onSave={text => { if (!panel.saveBlocked) panel.saveDocument(tab, text); }} />;
+    onSave={text => { if (!panel.busy) panel.saveDocument(tab, text); }} />;
 }
 
 export default function ScenarioEditor({ side, project, panel, kind, canCollapse, onRestoreOther }) {
@@ -38,7 +38,7 @@ export default function ScenarioEditor({ side, project, panel, kind, canCollapse
         {tab?.format !== 'BINARY' && (
           <button type="button" className={'icon-button editor-save' + (dirty ? ' is-dirty' : '')}
             title={saveLabel + ' (Ctrl+S / Cmd+S)'} aria-label={saveLabel}
-            disabled={!dirty || panel.saveBlocked} onClick={() => panel.saveDocument(tab, tab.text)}>
+            disabled={!dirty || panel.busy} onClick={() => panel.saveDocument(tab, tab.text)}>
             <Icon name="save" />
           </button>
         )}

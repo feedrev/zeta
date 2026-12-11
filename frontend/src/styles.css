@@ -237,6 +237,31 @@ button:focus-visible, select:focus-visible {
 .scenario-tree ul { margin: 0; padding: 0; list-style: none; }
 .scenario-tree ul[hidden] { display: none; }
 .scenario-tree ul ul { padding-left: 12px; }
+.tree-action-row { display: flex; align-items: center; min-width: 0; }
+.tree-action-row > .stub-name { flex: 1; }
+.tree-trigger { font-size: 15px; }
+.tree-context-menu {
+  position: fixed;
+  z-index: 100;
+  display: grid;
+  width: 218px;
+  max-height: calc(100vh - 8px);
+  overflow: auto;
+  padding: 4px;
+  background: var(--panel-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  box-shadow: 0 4px 14px #0006;
+}
+.tree-context-menu button {
+  padding: 7px 9px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font-size: 12px;
+}
+.tree-context-menu button:hover, .tree-context-menu button:focus-visible { background: var(--hover-bg); }
 .scenario-tree-row {
   display: flex;
   align-items: center;
