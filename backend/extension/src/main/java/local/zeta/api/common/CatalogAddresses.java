@@ -31,6 +31,10 @@ public final class CatalogAddresses {
         return new ScenarioGroupAddress(readProject(fields), text(fields, "scenarioGroup"));
     }
 
+    public static StubAddress stubQuery(Request request) {
+        return stub(CatalogRequests.query(request, "project", "scenario", "stub"));
+    }
+
     public static StubAddress stub(ObjectNode fields) {
         onlyFields(fields, "project", "scenario", "stub");
         return new StubAddress(readScenario(fields), text(fields, "stub"));

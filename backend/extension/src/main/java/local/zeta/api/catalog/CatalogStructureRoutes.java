@@ -2,17 +2,11 @@ package local.zeta.api.catalog;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.tomakehurst.wiremock.admin.Router;
-import com.github.tomakehurst.wiremock.http.Request;
 import com.github.tomakehurst.wiremock.http.RequestMethod;
-import com.github.tomakehurst.wiremock.http.ResponseDefinition;
 import local.zeta.api.common.CatalogRequestBody;
 import local.zeta.api.common.CatalogRequests;
-import local.zeta.api.common.CatalogResponses;
-import local.zeta.api.common.InvalidRequestException;
 import local.zeta.catalog.ProjectAddress;
 import local.zeta.runtime.CatalogStructure;
-import local.zeta.runtime.ScenarioException;
-import local.zeta.workspace.WorkspaceException;
 
 import java.util.Map;
 import java.util.function.Function;
@@ -108,36 +102,17 @@ public final class CatalogStructureRoutes {
 
     private static void json(Router router, RequestMethod method, String path, int status,
                              Function<ObjectNode, Map<String, Object>> operation, String... fields) {
-        router.add(method, "/zeta/api" + path, (admin, event, params) ->
-                execute(event.getRequest(), status, false, operation, fields));
+        CatalogFileRoutes.add(router, method, path, status, request -> {
+            CatalogRequests.query(request);
+            return operation.apply(CatalogRequests.json(request, fields));
+        });
     }
 
     private static void delete(Router router, String path, Function<ObjectNode, Map<String, Object>> operation,
                                String... fields) {
-        router.add(DELETE, "/zeta/api" + path, (admin, event, params) ->
-                execute(event.getRequest(), 200, true, operation, fields));
-    }
-
-    private static ResponseDefinition execute(Request request, int status, boolean deletion,
-                                              Function<ObjectNode, Map<String, Object>> operation, String[] fields) {
-        try {
-            ObjectNode input;
-            if (deletion) {
-                CatalogRequestBody.requireEmpty(request);
-                input = CatalogRequests.query(request, fields);
-            } else {
-                CatalogRequests.query(request);
-                input = CatalogRequests.json(request, fields);
-            }
-            return CatalogResponses.fileOperation(operation.apply(input), status, deletion);
-        } catch (ScenarioException failure) {
-            return CatalogResponses.operationFailure(failure, status, deletion);
-        } catch (InvalidRequestException failure) {
-            return CatalogResponses.requestFailure(failure);
-        } catch (WorkspaceException failure) {
-            return CatalogResponses.workspaceFailure(failure);
-        } catch (RuntimeException failure) {
-            return CatalogResponses.internalFailure(failure);
-        }
+        CatalogFileRoutes.add(router, DELETE, path, 200, request -> {
+            CatalogRequestBody.requireEmpty(request);
+            return operation.apply(CatalogRequests.query(request, fields));
+        });
     }
 }

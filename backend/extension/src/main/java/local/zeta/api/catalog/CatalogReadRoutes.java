@@ -14,7 +14,6 @@ import local.zeta.api.common.CatalogRequests;
 import local.zeta.api.common.CatalogResponses;
 import local.zeta.api.common.InvalidRequestException;
 import local.zeta.catalog.Catalog;
-import local.zeta.catalog.StubAddress;
 import local.zeta.workspace.WorkspaceException;
 
 import java.nio.charset.StandardCharsets;
@@ -60,16 +59,12 @@ public final class CatalogReadRoutes {
     }
 
     private ResponseDefinition mapping(Request request) {
-        String mapping = catalog.readMapping(stub(request));
+        String mapping = catalog.readMapping(CatalogAddresses.stubQuery(request));
         return document("text/plain; charset=utf-8", mapping.getBytes(StandardCharsets.UTF_8));
     }
 
     private ResponseDefinition body(Request request) {
-        return document("application/octet-stream", catalog.readBody(stub(request)));
-    }
-
-    private static StubAddress stub(Request request) {
-        return CatalogAddresses.stub(CatalogRequests.query(request, "project", "scenario", "stub"));
+        return document("application/octet-stream", catalog.readBody(CatalogAddresses.stubQuery(request)));
     }
 
     private static ResponseDefinition document(String mediaType, byte[] bytes) {

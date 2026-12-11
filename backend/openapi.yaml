@@ -4,14 +4,18 @@ info:
   title: Zeta HTTP API
   version: 0.1.0
   description: |
-    В техническом окружении Catalog доступны 5 операций чтения и 23 структурные операции.
+    В техническом окружении Catalog доступны 5 операций чтения, 23 структурные операции
+    и 2 операции сохранения документов. PUT принимает адрес в query и исходное содержимое
+    документа в теле. Заголовок Content-Encoding можно опустить или указать identity.
+    Размер документа ограничен ZETA_MAX_FILE_BYTES. WireMock буферизует тело до проверки.
     Серверы заданы на уровне пути или метода. GET и DELETE принимают параметры query
     без тела, POST и PATCH принимают только один объект application/json в UTF-8
     до 65536 байт без query. Повторные и неизвестные параметры и поля запрещены.
     Значения query кодируются в UTF-8 один раз. В адресе родителя пустая строка группы
     задаёт корень. Перемещение и копирование выполняются в пределах проекта.
-    При ошибке проверяйте changed и state. При неизвестном результате перечитайте дерево
-    перед повтором. При одном предупреждении после публикации возвращается обычный 2xx.
+    При ошибке проверяйте state и признак changed или saved. При неизвестном результате
+    перечитайте дерево или документ перед повтором. Если после публикации возникло только
+    предупреждение, сервер возвращает обычный 2xx.
     Все ответы этих операций содержат Cache-Control: no-store.
 
     Остальные 18 операций относятся к штатному legacy-окружению. Для AI-агентов с MCP или
@@ -84,7 +88,7 @@ servers:
 security: []
 tags:
   - name: Catalog
-    description: Чтение проектов, деревьев и документов, структурные операции в техническом запуске Catalog.
+    description: Проекты, деревья, структурные операции и документы в техническом окружении Catalog.
   - name: Scenarios
     description: Список/состояние, activation и stop. Общий native reset может затронуть mappings других
       native clients.
@@ -289,17 +293,17 @@ paths:
         description: Catalog dev
       - url: http://127.0.0.1:18084/__admin/zeta/api
         description: Catalog demo
+    parameters:
+      - $ref: '#/components/parameters/RequestOrigin'
+      - $ref: '#/components/parameters/FetchSite'
+      - $ref: '#/components/parameters/ZetaRequest'
+      - $ref: '#/components/parameters/CatalogProject'
+      - $ref: '#/components/parameters/CatalogScenario'
+      - $ref: '#/components/parameters/CatalogStub'
     get:
       operationId: getStubMapping
       tags: [Catalog]
       summary: Исходный текст mapping в UTF-8
-      parameters:
-        - $ref: '#/components/parameters/RequestOrigin'
-        - $ref: '#/components/parameters/FetchSite'
-        - $ref: '#/components/parameters/ZetaRequest'
-        - $ref: '#/components/parameters/CatalogProject'
-        - $ref: '#/components/parameters/CatalogScenario'
-        - $ref: '#/components/parameters/CatalogStub'
       responses:
         '200':
           description: Исходный текст mapping в UTF-8
@@ -323,23 +327,70 @@ paths:
           $ref: '#/components/responses/Catalog422'
         '500':
           $ref: '#/components/responses/Catalog500'
+    put:
+      operationId: saveCatalogMapping
+      tags: [Catalog]
+      summary: Сохранить исходный текст mapping
+      description: |
+        Передайте текст без JSON-обёртки. Для text/plain допустим charset=utf-8 или
+        отсутствие charset. HTTP сохраняет BOM, пробелы и переводы строк.
+        При сохранении в активном сценарии Runtime применяет mapping после публикации.
+        При MAPPING_STATEFUL_EDIT_UNSUPPORTED остановите сценарий, сохраните mapping
+        и активируйте сценарий снова.
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema: {type: string}
+      responses:
+        '200':
+          $ref: '#/components/responses/CatalogSaved'
+        '400':
+          $ref: '#/components/responses/CatalogSaveFailure'
+          description: Ошибка в запросе, адресе или кодировке UTF-8.
+        '403':
+          $ref: '#/components/responses/CatalogSaveFailure'
+          description: Запрос отклонён Guard или доступ к объекту запрещён.
+        '404':
+          $ref: '#/components/responses/CatalogSaveFailure'
+          description: Объект не найден.
+        '409':
+          $ref: '#/components/responses/CatalogSaveFailure'
+          description: |
+            Конфликт типа объекта, MAPPING_ID_CHANGE, MAPPING_ID_CONFLICT
+            или MAPPING_STATEFUL_EDIT_UNSUPPORTED.
+        '413':
+          $ref: '#/components/responses/CatalogSaveFailure'
+          description: Превышен размер запроса (REQUEST_TOO_LARGE) или файла (FILE_TOO_LARGE).
+        '415':
+          $ref: '#/components/responses/CatalogStructure415'
+        '422':
+          $ref: '#/components/responses/CatalogSaveFailure'
+          description: |
+            INVALID_MAPPING с диагностикой в error.message, неподдерживаемый текст,
+            повреждение объекта или превышение ограничений сценария.
+        '500':
+          $ref: '#/components/responses/CatalogSaveFailure'
+          description: |
+            Ошибка записи или неизвестный исход (FILE_OUTCOME_UNKNOWN, saved=null).
+            При сбое Runtime после сохранения возможны saved=true, applied=false и error.phase=apply.
   /stubs/body:
     servers:
       - url: http://127.0.0.1:18083/__admin/zeta/api
         description: Catalog dev
       - url: http://127.0.0.1:18084/__admin/zeta/api
         description: Catalog demo
+    parameters:
+      - $ref: '#/components/parameters/RequestOrigin'
+      - $ref: '#/components/parameters/FetchSite'
+      - $ref: '#/components/parameters/ZetaRequest'
+      - $ref: '#/components/parameters/CatalogProject'
+      - $ref: '#/components/parameters/CatalogScenario'
+      - $ref: '#/components/parameters/CatalogStub'
     get:
       operationId: getStubBody
       tags: [Catalog]
       summary: Точные байты тела ответа, включая пустое тело
-      parameters:
-        - $ref: '#/components/parameters/RequestOrigin'
-        - $ref: '#/components/parameters/FetchSite'
-        - $ref: '#/components/parameters/ZetaRequest'
-        - $ref: '#/components/parameters/CatalogProject'
-        - $ref: '#/components/parameters/CatalogScenario'
-        - $ref: '#/components/parameters/CatalogStub'
       responses:
         '200':
           description: Точные байты тела ответа, включая пустое тело
@@ -361,6 +412,45 @@ paths:
           $ref: '#/components/responses/Catalog422'
         '500':
           $ref: '#/components/responses/Catalog500'
+    put:
+      operationId: saveCatalogBody
+      tags: [Catalog]
+      summary: Сохранить точные байты тела ответа
+      description: |
+        Передайте байты без Base64 и без charset. Пустое содержимое записывает файл
+        длиной 0 байт. Для тела runtimeUpdateRequired всегда false.
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: {type: string, format: binary}
+      responses:
+        '200':
+          $ref: '#/components/responses/CatalogSaved'
+        '400':
+          $ref: '#/components/responses/CatalogSaveFailure'
+          description: Неверный запрос или адрес.
+        '403':
+          $ref: '#/components/responses/CatalogSaveFailure'
+          description: Запрос отклонён Guard или доступ к объекту запрещён.
+        '404':
+          $ref: '#/components/responses/CatalogSaveFailure'
+          description: Объект не найден.
+        '409':
+          $ref: '#/components/responses/CatalogSaveFailure'
+          description: Конфликт типа объекта.
+        '413':
+          $ref: '#/components/responses/CatalogSaveFailure'
+          description: Превышен размер запроса (REQUEST_TOO_LARGE) или файла (FILE_TOO_LARGE).
+        '415':
+          $ref: '#/components/responses/CatalogStructure415'
+        '422':
+          $ref: '#/components/responses/CatalogSaveFailure'
+          description: Повреждение объекта или превышение ограничений сценария.
+        '500':
+          $ref: '#/components/responses/CatalogSaveFailure'
+          description: |
+            Ошибка записи или неизвестный исход (FILE_OUTCOME_UNKNOWN, saved=null).
   /scenarios/move:
     servers:
       - url: http://127.0.0.1:18083/__admin/zeta/api
@@ -2754,6 +2844,62 @@ components:
         cleanupRequired:
           type: boolean
           description: Повторная очистка Runtime может требоваться даже при отсутствии активного сценария.
+    CatalogFileWarnings:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [code, phase, message]
+        properties:
+          code: {const: FILE_PUBLICATION_WARNING}
+          phase: {const: file}
+          message: {type: string}
+    CatalogOperationError:
+      type: object
+      additionalProperties: false
+      required: [code, message, phase]
+      properties:
+        code: {type: string}
+        message: {type: string}
+        phase: {enum: [validation, file, prepare, stop, apply]}
+        address:
+          $ref: '#/components/schemas/CatalogStubAddress'
+    CatalogSaveResult:
+      type: object
+      additionalProperties: false
+      required: [address, saved, runtimeUpdateRequired, applied, state, warnings]
+      properties:
+        address:
+          $ref: '#/components/schemas/CatalogStubAddress'
+        saved:
+          type: [boolean, 'null']
+          description: true при подтверждённой записи, false при отказе до записи, null при неизвестном исходе.
+        runtimeUpdateRequired:
+          type: boolean
+          description: Требуется обновление mapping в активном сценарии.
+        applied:
+          type: boolean
+          description: Mapping применён в Runtime или подтверждена публикация тела активной заглушки.
+        state:
+          $ref: '#/components/schemas/CatalogStructureState'
+        warnings:
+          $ref: '#/components/schemas/CatalogFileWarnings'
+        error:
+          $ref: '#/components/schemas/CatalogOperationError'
+    CatalogSaveSuccess:
+      allOf:
+        - $ref: '#/components/schemas/CatalogSaveResult'
+        - properties:
+            saved: {const: true}
+          not:
+            required: [error]
+    CatalogSaveFailure:
+      description: При наличии результата возвращаются все поля сохранения вместе с ошибкой.
+      oneOf:
+        - $ref: '#/components/schemas/CatalogReadError'
+        - allOf:
+            - $ref: '#/components/schemas/CatalogSaveResult'
+            - required: [error]
     CatalogStructureResult:
       type: object
       additionalProperties: false
@@ -2781,25 +2927,9 @@ components:
         state:
           $ref: '#/components/schemas/CatalogStructureState'
         warnings:
-          type: array
-          items:
-            type: object
-            additionalProperties: false
-            required: [code, phase, message]
-            properties:
-              code: {const: FILE_PUBLICATION_WARNING}
-              phase: {const: file}
-              message: {type: string}
+          $ref: '#/components/schemas/CatalogFileWarnings'
         error:
-          type: object
-          additionalProperties: false
-          required: [code, message, phase]
-          properties:
-            code: {type: string}
-            message: {type: string}
-            phase: {enum: [validation, file, prepare, stop, apply]}
-            address:
-              $ref: '#/components/schemas/CatalogStubAddress'
+          $ref: '#/components/schemas/CatalogOperationError'
     CatalogStructureFailure:
       description: До выполнения команды возможна простая ошибка. После её начала передаётся доступный частичный результат.
       oneOf:
@@ -3990,6 +4120,24 @@ components:
         const: '1'
       example: '1'
   responses:
+    CatalogSaved:
+      description: Запись подтверждена. Возможны предупреждения FILE_PUBLICATION_WARNING.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CatalogNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CatalogSaveSuccess'
+    CatalogSaveFailure:
+      description: Ошибка сохранения документа. При наличии результата проверьте saved, applied, warnings и state.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CatalogNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CatalogSaveFailure'
     CatalogStructureCreated:
       description: Объект создан. Возможны предупреждения после публикации.
       headers:
