@@ -1,5 +1,6 @@
 package local.zeta.runtime;
 
+import com.github.tomakehurst.wiremock.stubbing.StubMapping;
 import local.zeta.catalog.Catalog;
 import local.zeta.catalog.CatalogMutationException;
 import local.zeta.catalog.MappingSavePreview;
@@ -22,6 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -317,14 +319,22 @@ public final class ZetaService {
         }
         identify(prepared, installedId, result, id -> scenarioState.isCatalogIdUsedByAnotherStub(address, id));
 
-        boolean installed;
+        Optional<StubMapping> installed;
         try {
-            installed = adapter.isInstalled(installedId, wireMockKey);
+            installed = adapter.findInstalledMapping(installedId, wireMockKey);
         } catch (RuntimeException error) {
             throw failure(ScenarioErrorCode.MAPPING_APPLY_FAILED, error.getMessage(), result, error);
         }
-        if (!installed) {
-            throw failure(ScenarioErrorCode.MAPPING_APPLY_FAILED, "The installed mapping does not match the active stub",
+        StubMapping current = installed.orElseThrow(() -> failure(ScenarioErrorCode.MAPPING_APPLY_FAILED,
+                "The installed mapping does not match the active stub", result, null));
+
+        String currentScenarioName = current.getScenarioName();
+        // WireMock 3.13.2 retains old mappings after edits within the same native scenario.
+        // Remove this guard after upgrading to a version with https://github.com/wiremock/wiremock/pull/3641.
+        if (currentScenarioName != null && currentScenarioName.equals(prepared.getMapping().getScenarioName())) {
+            throw failure(ScenarioErrorCode.MAPPING_STATEFUL_EDIT_UNSUPPORTED,
+                    "WireMock 3.13.2 cannot safely edit a mapping within the same native scenario. "
+                            + "Stop the Zeta scenario, save the mapping, then activate the scenario again.",
                     result, null);
         }
     }
