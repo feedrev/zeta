@@ -23,10 +23,10 @@ import static local.zeta.catalog.ScenarioTreeEntry.Kind.SCENARIO;
 final class ScenarioTree {
     static final String MAPPINGS = "mappings";
     static final String BODY_FILES = "__files";
-    private final Path catalogRoot;
+    private final CatalogPaths paths;
 
-    ScenarioTree(Path catalogRoot) {
-        this.catalogRoot = catalogRoot;
+    ScenarioTree(CatalogPaths paths) {
+        this.paths = paths;
     }
 
     Path resolveScenario(ScenarioAddress scenario) throws IOException {
@@ -39,10 +39,10 @@ final class ScenarioTree {
 
     void create(ScenarioGroupAddress location, ScenarioTreeEntry.Kind kind) throws IOException {
         Path target = resolveDestination(location);
+        CatalogFiles.firstAbsentPath(paths.responseRoot(), paths.responseBranch(location));
         CatalogFiles.publishDirectory(target, staging -> {
             if (kind == SCENARIO) {
                 Files.createDirectory(staging.resolve(MAPPINGS));
-                Files.createDirectory(staging.resolve(BODY_FILES));
             }
         });
     }
@@ -76,8 +76,8 @@ final class ScenarioTree {
     }
 
     private Path resolveDestination(ScenarioGroupAddress location) throws IOException {
-        Path parent = resolveGroup(parentOf(location));
-        return parent.resolve(location.getPath().substring(location.getPath().lastIndexOf('/') + 1));
+        resolveGroup(parentOf(location));
+        return paths.scenarioTreePath(location);
     }
 
     private Path resolveSource(ScenarioGroupAddress location, ScenarioTreeEntry.Kind expected) throws IOException {
@@ -90,12 +90,12 @@ final class ScenarioTree {
     }
 
     private Path resolveGroup(ScenarioGroupAddress group) throws IOException {
-        Path project = Catalog.projectPath(catalogRoot, group.getProject());
-        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(catalogRoot)) {
+        Path project = paths.project(group.getProject());
+        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(project.getParent())) {
             Catalog.requireProject(directory, project.getFileName());
         }
 
-        Path current = project.resolve(Catalog.SCENARIOS);
+        Path current = paths.scenarioTreePath(ScenarioGroupAddress.root(group.getProject()));
         if (kindOf(current) != GROUP) {
             throw new WorkspaceException(WorkspaceErrorCode.DAMAGED_SCENARIO,
                     "The scenario tree root contains reserved scenario entries");
@@ -153,15 +153,15 @@ final class ScenarioTree {
     private static ScenarioTreeEntry.Kind kindOf(SecureDirectoryStream<Path> directory, Path path) throws IOException {
         BasicFileAttributes mappings = SecureFileAccess.attributesIfPresent(directory, path.getFileSystem().getPath(MAPPINGS));
         BasicFileAttributes bodies = SecureFileAccess.attributesIfPresent(directory, path.getFileSystem().getPath(BODY_FILES));
-        if (mappings == null && bodies == null) return GROUP;
-        if (mappings != null && mappings.isDirectory() && bodies != null && bodies.isDirectory()) return SCENARIO;
-        return DAMAGED_SCENARIO;
+        if (bodies != null) return DAMAGED_SCENARIO;
+        if (mappings == null) return GROUP;
+        return mappings.isDirectory() ? SCENARIO : DAMAGED_SCENARIO;
     }
 
     private static void requireHealthy(ScenarioTreeEntry.Kind kind) {
         if (kind == DAMAGED_SCENARIO) {
             throw new WorkspaceException(WorkspaceErrorCode.DAMAGED_SCENARIO,
-                    "A scenario must contain both mappings and __files as ordinary directories");
+                    "Invalid scenario structure: mappings must be a directory and a local __files entry is incompatible");
         }
     }
 

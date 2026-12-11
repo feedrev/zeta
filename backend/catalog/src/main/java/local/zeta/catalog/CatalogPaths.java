@@ -2,13 +2,19 @@ package local.zeta.catalog;
 
 import local.zeta.workspace.SecureFileAccess;
 import local.zeta.workspace.WorkspacePaths;
+import local.zeta.workspace.WorkspaceErrorCode;
+import local.zeta.workspace.WorkspaceException;
 
 import java.io.IOException;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SecureDirectoryStream;
 
 /** Computes paths for the split Catalog layout without resolving filesystem entries. */
 final class CatalogPaths {
+    static final String MAPPING_SUFFIX = ".json";
+    static final String BODY_SUFFIX = ".body";
+
     private final Path root;
 
     CatalogPaths(Path root) {
@@ -29,12 +35,16 @@ final class CatalogPaths {
     }
 
     Path mappingGroup(StubGroupAddress location) {
-        Path mappingsRoot = StubWorkspace.mappingsRoot(scenario(location.getScenario()));
+        Path mappingsRoot = mappingsRoot(location.getScenario());
         return WorkspacePaths.targetPath(mappingsRoot, location.getPath(), true);
     }
 
     Path mappingFile(StubAddress stub) {
-        return StubWorkspace.mappingFile(scenario(stub.getScenario()), stub);
+        return WorkspacePaths.targetPath(mappingsRoot(stub.getScenario()), stub.getPath() + MAPPING_SUFFIX, false);
+    }
+
+    Path mappingsRoot(ScenarioAddress scenario) {
+        return scenario(scenario).resolve(ScenarioTree.MAPPINGS);
     }
 
     Path responseRoot() {
@@ -52,7 +62,11 @@ final class CatalogPaths {
     }
 
     Path responseFile(StubAddress stub) {
-        return WorkspacePaths.targetPath(scenarioResponses(stub.getScenario()), StubWorkspace.bodyFileName(stub), false);
+        return WorkspacePaths.targetPath(scenarioResponses(stub.getScenario()), bodyFileName(stub), false);
+    }
+
+    static String bodyFileName(StubAddress stub) {
+        return stub.getPath() + BODY_SUFFIX;
     }
 
     String wireMockKey(StubAddress stub) {
@@ -63,6 +77,9 @@ final class CatalogPaths {
     void requireResponseRoot() throws IOException {
         try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(root)) {
             SecureFileAccess.requireDirectory(directory, responseRoot().getFileName());
+        } catch (NoSuchFileException failure) {
+            throw new WorkspaceException(WorkspaceErrorCode.NOT_FOUND,
+                    "The Catalog requires a pre-created __files directory", failure);
         }
     }
 
@@ -70,7 +87,7 @@ final class CatalogPaths {
         return scenarioTreePath(scenario.location());
     }
 
-    private Path scenarioResponses(ScenarioAddress scenario) {
+    Path scenarioResponses(ScenarioAddress scenario) {
         return responseBranch(scenario.location()).resolve(ScenarioTree.BODY_FILES);
     }
 }

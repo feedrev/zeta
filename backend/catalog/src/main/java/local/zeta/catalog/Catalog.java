@@ -29,9 +29,9 @@ public final class Catalog {
     static final String SCENARIOS = "scenarios";
     static final String LIBRARY = "library";
     private final Path root;
+    private final CatalogPaths paths;
     private final ScenarioTree scenarios;
     private final StubWorkspace stubs;
-    private final StubStructure stubStructure;
     private final ScenarioBundleReader bundleReader;
 
     public static Catalog fromEnvironment(Map<String, String> environment) {
@@ -52,14 +52,16 @@ public final class Catalog {
             throw new IllegalArgumentException("File size limit must be between 1 and 2147483646 bytes");
         }
         this.root = normalizeRoot(root);
-        this.scenarios = new ScenarioTree(this.root);
-        this.stubs = new StubWorkspace(scenarios, maxFileBytes);
-        this.stubStructure = new StubStructure(stubs);
-        this.bundleReader = new ScenarioBundleReader(stubs, WorkspaceEnvironment.maxScenarioMappings(environment),
+        this.paths = new CatalogPaths(this.root);
+        this.scenarios = new ScenarioTree(paths);
+        this.stubs = new StubWorkspace(scenarios, paths, maxFileBytes);
+        this.bundleReader = new ScenarioBundleReader(scenarios, stubs, paths,
+                WorkspaceEnvironment.maxScenarioMappings(environment),
                 WorkspaceEnvironment.maxScenarioMappingBytes(environment), WorkspaceEnvironment.maxScenarioBodyBytes(environment));
         try (SecureDirectoryStream<Path> ignored = SecureFileAccess.openSecureDirectory(this.root)) {
             this.root.getFileSystem().provider().checkAccess(this.root,
                     AccessMode.READ, AccessMode.WRITE, AccessMode.EXECUTE);
+            paths.requireResponseRoot();
         } catch (IOException failure) {
             throw WorkspaceException.fromIOException(failure);
         }
@@ -86,7 +88,8 @@ public final class Catalog {
 
     public synchronized ProjectAddress createProject(ProjectAddress project) {
         try {
-            CatalogFiles.publishDirectory(projectPath(root, project), staging -> {
+            CatalogFiles.firstAbsentPath(paths.responseRoot(), paths.responseBranch(ScenarioGroupAddress.root(project)));
+            CatalogFiles.publishDirectory(paths.project(project), staging -> {
                 Files.createDirectory(staging.resolve(SCENARIOS));
                 Files.createDirectory(staging.resolve(LIBRARY));
             });
@@ -97,25 +100,11 @@ public final class Catalog {
     }
 
     public synchronized ProjectAddress renameProject(ProjectAddress project, ProjectAddress destination) {
-        Path source = projectPath(root, project);
-        Path target = projectPath(root, destination);
-        try {
-            requireProject(source);
-            CatalogFiles.moveDirectory(source, target);
-            return destination;
-        } catch (IOException failure) {
-            throw mutationFailure(failure);
-        }
+        throw structuralOperationPending();
     }
 
     public synchronized void deleteProject(ProjectAddress project) {
-        Path source = projectPath(root, project);
-        try {
-            requireProject(source);
-            CatalogFiles.deleteDirectory(source);
-        } catch (IOException failure) {
-            throw mutationFailure(failure);
-        }
+        throw structuralOperationPending();
     }
 
     public synchronized List<ScenarioTreeEntry> listScenarioTree(ScenarioGroupAddress group) {
@@ -139,59 +128,37 @@ public final class Catalog {
     }
 
     public synchronized ScenarioGroupAddress renameScenarioGroup(ScenarioGroupAddress group, String name) {
-        return moveScenarioGroup(group, ScenarioTree.parentOf(group), name);
+        throw structuralOperationPending();
     }
 
     public synchronized ScenarioAddress renameScenario(ScenarioAddress scenario, String name) {
-        return moveScenario(scenario, ScenarioTree.parentOf(scenario.location()), name);
+        throw structuralOperationPending();
     }
 
     public synchronized ScenarioGroupAddress moveScenarioGroup(ScenarioGroupAddress group, ScenarioGroupAddress parent,
                                                                String name) {
-        ScenarioGroupAddress target = new ScenarioGroupAddress(parent.getProject(), parent.childPath(name));
-        return catalogOperation(() -> {
-            scenarios.transfer(group, target, GROUP, false);
-            return target;
-        });
+        throw structuralOperationPending();
     }
 
     public synchronized ScenarioAddress moveScenario(ScenarioAddress scenario, ScenarioGroupAddress parent, String name) {
-        ScenarioAddress target = new ScenarioAddress(parent.getProject(), parent.childPath(name));
-        return catalogOperation(() -> {
-            scenarios.transfer(scenario.location(), target.location(), SCENARIO, false);
-            return target;
-        });
+        throw structuralOperationPending();
     }
 
     public synchronized ScenarioGroupAddress copyScenarioGroup(ScenarioGroupAddress group, ScenarioGroupAddress parent,
                                                                String name) {
-        ScenarioGroupAddress target = new ScenarioGroupAddress(parent.getProject(), parent.childPath(name));
-        return catalogOperation(() -> {
-            scenarios.transfer(group, target, GROUP, true);
-            return target;
-        });
+        throw structuralOperationPending();
     }
 
     public synchronized ScenarioAddress copyScenario(ScenarioAddress scenario, ScenarioGroupAddress parent, String name) {
-        ScenarioAddress target = new ScenarioAddress(parent.getProject(), parent.childPath(name));
-        return catalogOperation(() -> {
-            scenarios.transfer(scenario.location(), target.location(), SCENARIO, true);
-            return target;
-        });
+        throw structuralOperationPending();
     }
 
     public synchronized void deleteScenarioGroup(ScenarioGroupAddress group) {
-        catalogOperation(() -> {
-            scenarios.delete(group, GROUP);
-            return null;
-        });
+        throw structuralOperationPending();
     }
 
     public synchronized void deleteScenario(ScenarioAddress scenario) {
-        catalogOperation(() -> {
-            scenarios.delete(scenario.location(), SCENARIO);
-            return null;
-        });
+        throw structuralOperationPending();
     }
 
     public synchronized ScenarioBundle readScenarioBundle(ScenarioAddress scenario) {
@@ -219,59 +186,35 @@ public final class Catalog {
     }
 
     public synchronized StubAddress renameStub(StubAddress stub, String name) {
-        return moveStub(stub, StubStructure.parentOf(stub.location()), name);
+        throw structuralOperationPending();
     }
 
     public synchronized StubGroupAddress renameStubGroup(StubGroupAddress group, String name) {
-        return moveStubGroup(group, StubStructure.parentOf(group), name);
+        throw structuralOperationPending();
     }
 
     public synchronized StubAddress moveStub(StubAddress stub, StubGroupAddress parent, String name) {
-        return transferStub(stub, parent, name, false);
+        throw structuralOperationPending();
     }
 
     public synchronized StubGroupAddress moveStubGroup(StubGroupAddress group, StubGroupAddress parent, String name) {
-        return transferStubGroup(group, parent, name, false);
+        throw structuralOperationPending();
     }
 
     public synchronized StubAddress copyStub(StubAddress stub, StubGroupAddress parent, String name) {
-        return transferStub(stub, parent, name, true);
+        throw structuralOperationPending();
     }
 
     public synchronized StubGroupAddress copyStubGroup(StubGroupAddress group, StubGroupAddress parent, String name) {
-        return transferStubGroup(group, parent, name, true);
+        throw structuralOperationPending();
     }
 
     public synchronized void deleteStub(StubAddress stub) {
-        deleteStubObject(stub.location(), false);
+        throw structuralOperationPending();
     }
 
     public synchronized void deleteStubGroup(StubGroupAddress group) {
-        deleteStubObject(group, true);
-    }
-
-    private StubAddress transferStub(StubAddress from, StubGroupAddress parent, String name, boolean copy) {
-        StubAddress target = new StubAddress(parent.getScenario(), parent.childPath(name));
-        return catalogOperation(() -> {
-            stubStructure.transfer(from.location(), target.location(), false, copy);
-            return target;
-        });
-    }
-
-    private StubGroupAddress transferStubGroup(StubGroupAddress from, StubGroupAddress parent, String name,
-                                               boolean copy) {
-        StubGroupAddress target = new StubGroupAddress(parent.getScenario(), parent.childPath(name));
-        return catalogOperation(() -> {
-            stubStructure.transfer(from, target, true, copy);
-            return target;
-        });
-    }
-
-    private void deleteStubObject(StubGroupAddress location, boolean group) {
-        catalogOperation(() -> {
-            stubStructure.delete(location, group);
-            return null;
-        });
+        throw structuralOperationPending();
     }
 
     public synchronized String readMapping(StubAddress stub) {
@@ -294,12 +237,6 @@ public final class Catalog {
             stubs.saveBody(stub, bytes);
             return null;
         });
-    }
-
-    private void requireProject(Path source) throws IOException {
-        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(root)) {
-            requireProject(directory, source.getFileName());
-        }
     }
 
     static Path normalizeRoot(Path root) {
@@ -339,6 +276,10 @@ public final class Catalog {
             }
             throw failure;
         }
+    }
+
+    private static UnsupportedOperationException structuralOperationPending() {
+        return new UnsupportedOperationException("This structural operation is not yet available for split Catalog storage");
     }
 
     private interface CatalogOperation<T> {

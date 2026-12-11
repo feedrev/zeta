@@ -43,6 +43,27 @@ final class CatalogFiles {
         }
     }
 
+    /** Finds the first path that needs publication, rejecting any collision before staging. */
+    static Path firstAbsentPath(Path root, Path target) throws IOException {
+        if (target.equals(root) || !target.startsWith(root)) {
+            throw new IllegalArgumentException("Expected a path below the response root");
+        }
+        Path parent = root;
+        for (Path name : root.relativize(target)) {
+            Path current = parent.resolve(name);
+            try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(parent)) {
+                if (current.equals(target)) {
+                    SecureFileAccess.requireAbsent(directory, name);
+                    return current;
+                }
+                if (SecureFileAccess.attributesIfPresent(directory, name) == null) return current;
+                SecureFileAccess.requireDirectory(directory, name);
+            }
+            parent = current;
+        }
+        throw new IllegalArgumentException("Expected a path below the response root");
+    }
+
     static void rollbackCreation(Throwable failure, Path... paths) {
         boolean cleanupFailed = false;
         for (Path path : paths) {

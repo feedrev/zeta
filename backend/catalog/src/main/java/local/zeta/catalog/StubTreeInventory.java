@@ -17,8 +17,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-import static local.zeta.catalog.StubWorkspace.BODY_SUFFIX;
-import static local.zeta.catalog.StubWorkspace.MAPPING_SUFFIX;
+import static local.zeta.catalog.CatalogPaths.BODY_SUFFIX;
+import static local.zeta.catalog.CatalogPaths.MAPPING_SUFFIX;
 import static local.zeta.catalog.StubWorkspace.damagedStub;
 
 /** Lists managed entries and checks that a group has no unrelated contents. */
