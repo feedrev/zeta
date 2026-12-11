@@ -8,6 +8,7 @@ import local.zeta.workspace.WorkspaceException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.channels.Channels;
+import java.nio.file.AccessMode;
 import java.nio.file.DirectoryIteratorException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -17,6 +18,10 @@ import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Set;
 import java.util.UUID;
+
+import static local.zeta.catalog.CatalogMutationException.Outcome.APPLIED;
+import static local.zeta.catalog.CatalogMutationException.Outcome.UNCHANGED;
+import static local.zeta.catalog.CatalogMutationException.Outcome.UNKNOWN;
 
 final class CatalogFiles {
     static final String TEMPORARY_PREFIX = ".zeta-";
@@ -30,17 +35,39 @@ final class CatalogFiles {
 
     static void publishDirectory(Path target, DirectoryInitializer initializer) throws IOException {
         Path parent = target.getParent();
+        boolean published = false;
         try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(parent)) {
             SecureFileAccess.requireAbsent(directory, target.getFileName());
             Path staging = Files.createTempDirectory(parent, TEMPORARY_PREFIX);
             try {
                 initializer.initialize(staging);
-                directory.move(staging.getFileName(), directory, target.getFileName());
+                publishEntry(directory, staging, target);
+                published = true;
             } catch (IOException | RuntimeException failure) {
-                rollbackCreation(failure, staging);
+                if (CatalogMutationException.outcomeOf(failure) == UNCHANGED) {
+                    rollbackCreation(failure, UNCHANGED, staging);
+                }
                 throw failure;
             }
+        } catch (IOException | RuntimeException failure) {
+            if (published) throw publicationFailure(failure);
+            throw failure;
         }
+    }
+
+    static void publishEntry(SecureDirectoryStream<Path> directory, Path staging, Path target) throws IOException {
+        boolean[] published = {false};
+        try {
+            moveAndRecord(directory, directory, staging, target, () -> published[0] = true);
+        } catch (IOException | RuntimeException failure) {
+            if (published[0]) throw publicationFailure(failure);
+            throw failure;
+        }
+    }
+
+    static CatalogMutationException publicationFailure(Throwable cause) {
+        return new CatalogMutationException(WorkspaceErrorCode.CLEANUP_FAILED, APPLIED,
+                "The Catalog object was published, but the filesystem reported an additional failure", cause);
     }
 
     /** Finds the first path that needs publication, rejecting any collision before staging. */
@@ -64,20 +91,30 @@ final class CatalogFiles {
         throw new IllegalArgumentException("Expected a path below the response root");
     }
 
-    static void rollbackCreation(Throwable failure, Path... paths) {
+    static void rollbackCreation(Throwable failure, CatalogMutationException.Outcome outcome, Path... paths) {
         boolean cleanupFailed = false;
         for (Path path : paths) {
             if (path == null) continue;
             try {
                 WorkspaceDeletion.deleteTree(path);
             } catch (IOException | RuntimeException cleanupFailure) {
-                failure.addSuppressed(cleanupFailure);
+                if (cleanupFailure != failure) failure.addSuppressed(cleanupFailure);
                 cleanupFailed = true;
             }
         }
         if (cleanupFailed) {
-            throw new WorkspaceException(WorkspaceErrorCode.ROLLBACK_FAILED,
+            throw new CatalogMutationException(WorkspaceErrorCode.ROLLBACK_FAILED, outcome,
                     "Catalog creation failed and some files could not be removed during rollback", failure);
+        }
+    }
+
+    static void checkMoveParents(Path source, Path target) throws IOException {
+        Path sourceParent = source.getParent();
+        Path targetParent = target.getParent();
+        var provider = source.getFileSystem().provider();
+        provider.checkAccess(sourceParent, AccessMode.WRITE, AccessMode.EXECUTE);
+        if (!sourceParent.equals(targetParent)) {
+            provider.checkAccess(targetParent, AccessMode.WRITE, AccessMode.EXECUTE);
         }
     }
 
@@ -89,8 +126,8 @@ final class CatalogFiles {
         move(source, target, true, onMoved);
     }
 
-    static void moveEntry(Path source, Path target) throws IOException {
-        move(source, target, false, null);
+    static void moveEntry(Path source, Path target, Runnable onMoved) throws IOException {
+        move(source, target, false, onMoved);
     }
 
     private static void move(Path source, Path target, boolean directory, Runnable onMoved) throws IOException {
@@ -115,7 +152,7 @@ final class CatalogFiles {
                                       Path source, Path target, Runnable onMoved) throws IOException {
         Path sourceName = source.getFileName();
         Path targetName = target.getFileName();
-        Object key = SecureFileAccess.readAttributes(from, sourceName).fileKey();
+        BasicFileAttributes original = SecureFileAccess.readAttributes(from, sourceName);
         try {
             from.move(sourceName, to, targetName);
         } catch (IOException | RuntimeException failure) {
@@ -125,12 +162,12 @@ final class CatalogFiles {
                 sourceAfter = SecureFileAccess.attributesIfPresent(from, sourceName);
                 targetAfter = SecureFileAccess.attributesIfPresent(to, targetName);
             } catch (IOException | RuntimeException inspectionFailure) {
-                failure.addSuppressed(inspectionFailure);
+                if (inspectionFailure != failure) failure.addSuppressed(inspectionFailure);
                 throw uncertainMove(source, target, failure);
             }
-            if (sourceAfter == null && matchesDirectory(key, targetAfter)) {
+            if (sourceAfter == null && matchesEntry(original, targetAfter)) {
                 onMoved.run();
-            } else if (targetAfter != null || !matchesDirectory(key, sourceAfter)) {
+            } else if (targetAfter != null || !matchesEntry(original, sourceAfter)) {
                 throw uncertainMove(source, target, failure);
             }
             throw failure;
@@ -138,13 +175,16 @@ final class CatalogFiles {
         onMoved.run();
     }
 
-    private static boolean matchesDirectory(Object key, BasicFileAttributes attributes) {
-        return key != null && attributes != null && attributes.isDirectory() && key.equals(attributes.fileKey());
+    private static boolean matchesEntry(BasicFileAttributes original, BasicFileAttributes attributes) {
+        return original.fileKey() != null && attributes != null
+                && original.isDirectory() == attributes.isDirectory()
+                && original.isRegularFile() == attributes.isRegularFile()
+                && original.fileKey().equals(attributes.fileKey());
     }
 
     private static WorkspaceException uncertainMove(Path source, Path target, Throwable cause) {
-        return new WorkspaceException(WorkspaceErrorCode.ROLLBACK_FAILED,
-                "Cannot determine whether the directory moved from " + source + " to " + target, cause);
+        return new CatalogMutationException(WorkspaceErrorCode.ROLLBACK_FAILED, UNKNOWN,
+                "Cannot determine whether the Catalog entry moved from " + source + " to " + target, cause);
     }
 
     static void validateOwnedDirectory(Path path) throws IOException {

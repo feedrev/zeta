@@ -14,6 +14,7 @@ import java.nio.channels.FileChannel;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryIteratorException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
@@ -28,6 +29,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import static local.zeta.catalog.CatalogMutationException.Outcome.APPLIED;
+import static local.zeta.catalog.CatalogMutationException.Outcome.UNCHANGED;
+import static local.zeta.catalog.CatalogMutationException.Outcome.UNKNOWN;
 import static local.zeta.catalog.CatalogPaths.BODY_SUFFIX;
 import static local.zeta.catalog.CatalogPaths.MAPPING_SUFFIX;
 import static local.zeta.catalog.CatalogPaths.bodyFileName;
@@ -71,8 +75,13 @@ final class StubWorkspace {
         String initial = CatalogMapping.initial(bodyFileName(stub));
         writer.validateContent(initial);
         Path bodyTarget = checkDestination(mapping, body, stub.location(), false);
+        boolean published = false;
         try (SecureDirectoryStream<Path> mappings = SecureFileAccess.openSecureDirectory(mapping.getParent())) {
             publishStub(mappings, mapping, initial, body, bodyTarget);
+            published = true;
+        } catch (IOException | RuntimeException failure) {
+            if (published) throw CatalogFiles.publicationFailure(failure);
+            throw failure;
         }
     }
 
@@ -228,21 +237,45 @@ final class StubWorkspace {
                 while (bytes.hasRemaining()) output.write(bytes);
                 if (output instanceof FileChannel) ((FileChannel) output).force(true);
             }
-            publishBody(body, bodyTarget);
+            try {
+                publishBody(body, bodyTarget);
+            } catch (CatalogMutationException failure) {
+                if (CatalogMutationException.outcomeOf(failure) == APPLIED) {
+                    publishedBody = bodyTarget;
+                    // Publishing the response alone has not created a stub.
+                    throw new WorkspaceException(WorkspaceErrorCode.IO_ERROR, failure.getMessage(), failure);
+                }
+                throw failure;
+            }
             publishedBody = bodyTarget;
             SecureFileAccess.requireAbsent(mappings, mapping.getFileName());
-            mappings.move(temporaryName, mappings, mapping.getFileName());
+            CatalogFiles.publishEntry(mappings, stagedMapping, mapping);
         } catch (IOException | RuntimeException failure) {
-            CatalogFiles.rollbackCreation(failure, publishedBody, stagedMapping);
+            if (CatalogMutationException.outcomeOf(failure) == UNCHANGED) {
+                CatalogFiles.rollbackCreation(failure, UNKNOWN, publishedBody);
+                CatalogFiles.rollbackCreation(failure, UNCHANGED, stagedMapping);
+            }
             throw failure;
         }
     }
 
     private static void publishBody(Path body, Path target) throws IOException {
         if (target.equals(body)) {
-            try (SecureDirectoryStream<Path> responses = SecureFileAccess.openSecureDirectory(body.getParent());
-                 SeekableByteChannel ignored = responses.newByteChannel(body.getFileName(), CREATE_FILE)) {
-                // CREATE_NEW publishes the complete empty body in a single operation.
+            boolean published = false;
+            try (SecureDirectoryStream<Path> responses = SecureFileAccess.openSecureDirectory(body.getParent())) {
+                try (SeekableByteChannel ignored = responses.newByteChannel(body.getFileName(), CREATE_FILE)) {
+                    // CREATE_NEW publishes the complete empty body in a single operation.
+                    published = true;
+                } catch (IOException | RuntimeException failure) {
+                    if (!published && responseCreationUnconfirmed(responses, body.getFileName(), failure)) {
+                        throw new CatalogMutationException(WorkspaceErrorCode.ROLLBACK_FAILED, UNKNOWN,
+                                "Cannot confirm creation of the stub response " + body, failure);
+                    }
+                    throw failure;
+                }
+            } catch (IOException | RuntimeException failure) {
+                if (published) throw CatalogFiles.publicationFailure(failure);
+                throw failure;
             }
             return;
         }
@@ -251,6 +284,17 @@ final class StubWorkspace {
             Files.createDirectories(file.getParent());
             Files.createFile(file);
         });
+    }
+
+    private static boolean responseCreationUnconfirmed(SecureDirectoryStream<Path> directory, Path name,
+                                                        Throwable failure) {
+        if (failure instanceof FileAlreadyExistsException) return false;
+        try {
+            return SecureFileAccess.attributesIfPresent(directory, name) != null;
+        } catch (IOException | RuntimeException inspectionFailure) {
+            if (inspectionFailure != failure) failure.addSuppressed(inspectionFailure);
+            return true;
+        }
     }
 
     private static List<StubTreeEntry> list(SecureDirectoryStream<Path> directory, String prefix) throws IOException {

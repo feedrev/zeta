@@ -1,6 +1,7 @@
 package local.zeta.runtime;
 
 import local.zeta.catalog.Catalog;
+import local.zeta.catalog.CatalogMutationException;
 import local.zeta.catalog.MappingSavePreview;
 import local.zeta.catalog.ScenarioAddress;
 import local.zeta.catalog.StubAddress;
@@ -23,6 +24,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * Coordinates a dedicated WireMock. Lock order: service, then Workspace or Catalog.
@@ -92,24 +94,29 @@ public final class ZetaService {
 
     public synchronized Map<String, Object> activateCatalogScenario(ScenarioAddress scenario) {
         synchronized (requireCatalog()) {
-            return replaceCatalogScenario(scenario);
+            return replaceCatalogScenario(scenario, Map.of(), false);
         }
     }
 
-    private Map<String, Object> replaceCatalogScenario(ScenarioAddress scenario) {
+    private Map<String, Object> replaceCatalogScenario(ScenarioAddress scenario, Map<String, Object> fileResult,
+                                                       boolean stopOnPreparationFailure) {
         PreparedScenario candidate;
         try {
             candidate = mappings.prepareScenario(catalog.readScenarioBundle(scenario));
-        } catch (MappingException error) {
-            throw failure(ScenarioErrorCode.INVALID_MAPPING, error.getMessage(), Map.of(), error);
-        } catch (WorkspaceException error) {
-            throw failure(ScenarioErrorCode.ACTIVATION_FAILED, error.getMessage(), Map.of(), error);
+        } catch (RuntimeException error) {
+            ScenarioErrorCode code = error instanceof MappingException
+                    ? ScenarioErrorCode.INVALID_MAPPING : ScenarioErrorCode.ACTIVATION_FAILED;
+            if (stopOnPreparationFailure) throw afterFailure(code, fileResult, error);
+            if (error instanceof MappingException || error instanceof WorkspaceException) {
+                throw failure(code, error.getMessage(), fileResult, error);
+            }
+            throw error;
         }
 
         try {
             clear();
         } catch (RuntimeException error) {
-            throw cleanupFailure(error);
+            throw cleanupFailure(error, fileResult);
         }
 
         try {
@@ -124,8 +131,75 @@ public final class ZetaService {
             scenarioState.markRuntimeClean();
             return snapshot();
         } catch (RuntimeException error) {
-            throw afterFailure(ScenarioErrorCode.ACTIVATION_FAILED, Map.of(), error);
+            throw afterFailure(ScenarioErrorCode.ACTIVATION_FAILED, fileResult, error);
         }
+    }
+
+    public CatalogStructure catalogStructure() {
+        return new CatalogStructure(requireCatalog(), this);
+    }
+
+    synchronized Map<String, Object> changeCatalogStructure(Predicate<ScenarioAddress> affected, Runnable validation,
+                                                            Supplier<?> mutation) {
+        synchronized (requireCatalog()) {
+            ScenarioAddress active = scenarioState.activeCatalogScenario();
+            boolean affectsActive = active != null && affected.test(active);
+            boolean stopRequired = affectsActive && validation != null;
+            boolean reactivateOnChange = affectsActive && validation == null;
+            Map<String, Object> result = new LinkedHashMap<>(Map.of(
+                    "changed", false, "stopRequired", stopRequired, "stopped", false,
+                    "reactivationRequired", false, "reactivated", false));
+
+            if (stopRequired) {
+                try {
+                    validation.run();
+                } catch (RuntimeException error) {
+                    result.put("fileError", error);
+                    throw structureFailure(result, error);
+                }
+                stop(false, result);
+                result.put("stopped", true);
+            }
+
+            RuntimeException fileError = null;
+            Boolean changed = true;
+            try {
+                result.put("address", mutation.get());
+            } catch (RuntimeException error) {
+                fileError = error;
+                result.put("fileError", error);
+                switch (CatalogMutationException.outcomeOf(error)) {
+                    case UNCHANGED:
+                        changed = false;
+                        break;
+                    case APPLIED:
+                        break;
+                    case UNKNOWN:
+                        changed = null;
+                        result.put("manualRecoveryRequired", true);
+                        break;
+                }
+            }
+            result.put("changed", changed);
+
+            if (reactivateOnChange && changed == null) {
+                result.put("stopRequired", true);
+                stop(false, result);
+                result.put("stopped", true);
+            } else if (reactivateOnChange && Boolean.TRUE.equals(changed)) {
+                result.put("reactivationRequired", true);
+                replaceCatalogScenario(active, result, true);
+                result.put("reactivated", true);
+            }
+
+            if (fileError != null) throw structureFailure(result, fileError);
+            result.put("state", snapshot());
+            return result;
+        }
+    }
+
+    private ScenarioException structureFailure(Map<String, Object> result, RuntimeException error) {
+        return failure(ScenarioErrorCode.CATALOG_STRUCTURE_FAILED, error.getMessage(), result, error);
     }
 
     public synchronized Map<String, Object> stop() {
@@ -133,6 +207,10 @@ public final class ZetaService {
     }
 
     private Map<String, Object> stop(boolean clearJournal) {
+        return stop(clearJournal, Map.of());
+    }
+
+    private Map<String, Object> stop(boolean clearJournal, Map<String, Object> fileResult) {
         try {
             if (scenarioState.hasActiveScenario() || scenarioState.requiresRuntimeCleanup()) clear();
             if (clearJournal) {
@@ -141,7 +219,7 @@ public final class ZetaService {
                 scenarioState.markRuntimeClean();
             }
         } catch (RuntimeException error) {
-            throw cleanupFailure(error);
+            throw cleanupFailure(error, fileResult);
         }
         return snapshot();
     }
@@ -458,9 +536,9 @@ public final class ZetaService {
         return failure(code, message, fileResult, error);
     }
 
-    private ScenarioException cleanupFailure(RuntimeException error) {
+    private ScenarioException cleanupFailure(RuntimeException error, Map<String, Object> fileResult) {
         return failure(ScenarioErrorCode.CLEANUP_FAILED, "Runtime cleanup failed; retry stop. " + error.getMessage(),
-                Map.of(), error);
+                fileResult, error);
     }
 
     private ScenarioException failure(ScenarioErrorCode code, String message, Map<String, Object> fileResult, Throwable cause) {

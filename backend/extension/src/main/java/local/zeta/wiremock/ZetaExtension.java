@@ -5,6 +5,7 @@ import local.zeta.catalog.Catalog;
 import local.zeta.catalog.ScenarioAddress;
 import local.zeta.catalog.StubAddress;
 import local.zeta.ui.ZetaUiRoutes;
+import local.zeta.runtime.CatalogStructure;
 import local.zeta.runtime.ZetaJournal;
 import local.zeta.runtime.ZetaService;
 import local.zeta.wiremock.mapping.WireMockMappingAdapter;
@@ -47,6 +48,10 @@ public final class ZetaExtension implements AdminApiExtension, ServeEventListene
             this.service = ZetaService.forCatalog(catalog, adapter, journal);
             this.api = null;
         }
+    }
+
+    public CatalogStructure catalogStructure() {
+        return service.catalogStructure();
     }
 
     public Map<String, Object> activateCatalogScenario(ScenarioAddress scenario) {

@@ -55,6 +55,16 @@ final class ScenarioTree {
 
     void transfer(ScenarioGroupAddress from, ScenarioGroupAddress to, ScenarioTreeEntry.Kind kind,
                   boolean copy, StubWorkspace stubs) throws IOException {
+        transfer(from, to, kind, copy, stubs, false);
+    }
+
+    void validateMove(ScenarioGroupAddress from, ScenarioGroupAddress to, ScenarioTreeEntry.Kind kind,
+                      StubWorkspace stubs) throws IOException {
+        transfer(from, to, kind, false, stubs, true);
+    }
+
+    private void transfer(ScenarioGroupAddress from, ScenarioGroupAddress to, ScenarioTreeEntry.Kind kind,
+                          boolean copy, StubWorkspace stubs, boolean checkOnly) throws IOException {
         if (!from.getProject().equals(to.getProject())) {
             throw invalidPath("Scenario objects can only be transferred within a project");
         }
@@ -73,6 +83,11 @@ final class ScenarioTree {
             SecureFileAccess.requireAbsent(parent, target.getFileName());
         }
         Path firstAbsent = CatalogFiles.firstAbsentPath(paths.responseRoot(), targetResponses);
+        if (!copy) {
+            CatalogFiles.checkMoveParents(source, target);
+            if (hasResponseBranch) CatalogFiles.checkMoveParents(sourceResponses, firstAbsent);
+        }
+        if (checkOnly) return;
 
         StubFileChanges changes = new StubFileChanges();
         try {
@@ -98,11 +113,9 @@ final class ScenarioTree {
     }
 
     void delete(ScenarioGroupAddress location, ScenarioTreeEntry.Kind kind, StubWorkspace stubs) throws IOException {
-        Path source = resolveSource(location, kind);
+        boolean hasResponseBranch = validateDeletion(location, kind, stubs);
+        Path source = paths.scenarioTreePath(location);
         Path responses = paths.responseBranch(location);
-        boolean hasResponseBranch = validateSource(location, kind, stubs, new ArrayList<>());
-        WorkspaceDeletion.validateTree(source);
-        if (hasResponseBranch) WorkspaceDeletion.validateTree(responses);
 
         StubFileChanges changes = new StubFileChanges();
         try {
@@ -113,6 +126,15 @@ final class ScenarioTree {
             throw failure;
         }
         changes.cleanup(hasResponseBranch ? responses.getParent() : null, paths.responseRoot());
+    }
+
+    boolean validateDeletion(ScenarioGroupAddress location, ScenarioTreeEntry.Kind kind, StubWorkspace stubs)
+            throws IOException {
+        Path source = resolveSource(location, kind);
+        boolean hasResponseBranch = validateSource(location, kind, stubs, new ArrayList<>());
+        WorkspaceDeletion.validateTree(source);
+        if (hasResponseBranch) WorkspaceDeletion.validateTree(paths.responseBranch(location));
+        return hasResponseBranch;
     }
 
     private static void copyResponses(Path target, Path source, List<Path> populatedScenarios) throws IOException {

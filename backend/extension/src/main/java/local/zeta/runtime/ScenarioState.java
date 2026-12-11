@@ -55,6 +55,10 @@ final class ScenarioState {
         return scenario.equals(activeCatalogScenario);
     }
 
+    ScenarioAddress activeCatalogScenario() {
+        return activeCatalogScenario;
+    }
+
     UUID findInstalledCatalogId(StubAddress address) {
         return installedCatalogMappings.get(address);
     }

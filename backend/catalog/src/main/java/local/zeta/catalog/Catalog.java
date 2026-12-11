@@ -108,11 +108,7 @@ public final class Catalog {
             Path target = paths.project(destination);
             Path responses = paths.projectResponses(project);
             Path targetResponses = paths.projectResponses(destination);
-            boolean hasResponses = validateProject(project, source);
-            try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(root)) {
-                SecureFileAccess.requireAbsent(directory, target.getFileName());
-            }
-            CatalogFiles.firstAbsentPath(paths.responseRoot(), targetResponses);
+            boolean hasResponses = checkProjectRename(project, destination);
 
             StubFileChanges changes = new StubFileChanges();
             try {
@@ -130,9 +126,7 @@ public final class Catalog {
         catalogOperation(() -> {
             Path source = paths.project(project);
             Path responses = paths.projectResponses(project);
-            boolean hasResponses = validateProject(project, source);
-            WorkspaceDeletion.validateTree(source);
-            if (hasResponses) WorkspaceDeletion.validateTree(responses);
+            boolean hasResponses = checkProjectDeletion(project);
 
             StubFileChanges changes = new StubFileChanges();
             try {
@@ -145,6 +139,36 @@ public final class Catalog {
             changes.cleanup(null, paths.responseRoot());
             return null;
         });
+    }
+
+    public synchronized void validateProjectRename(ProjectAddress project, ProjectAddress destination) {
+        catalogOperation(() -> checkProjectRename(project, destination));
+    }
+
+    public synchronized void validateProjectDeletion(ProjectAddress project) {
+        catalogOperation(() -> checkProjectDeletion(project));
+    }
+
+    private boolean checkProjectRename(ProjectAddress project, ProjectAddress destination) throws IOException {
+        Path source = paths.project(project);
+        Path target = paths.project(destination);
+        boolean hasResponses = validateProject(project, source);
+        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(root)) {
+            SecureFileAccess.requireAbsent(directory, target.getFileName());
+        }
+        Path targetResponses = paths.projectResponses(destination);
+        CatalogFiles.firstAbsentPath(paths.responseRoot(), targetResponses);
+        CatalogFiles.checkMoveParents(source, target);
+        if (hasResponses) CatalogFiles.checkMoveParents(paths.projectResponses(project), targetResponses);
+        return hasResponses;
+    }
+
+    private boolean checkProjectDeletion(ProjectAddress project) throws IOException {
+        Path source = paths.project(project);
+        boolean hasResponses = validateProject(project, source);
+        WorkspaceDeletion.validateTree(source);
+        if (hasResponses) WorkspaceDeletion.validateTree(paths.projectResponses(project));
+        return hasResponses;
     }
 
     private boolean validateProject(ProjectAddress project, Path source) throws IOException {
@@ -225,6 +249,39 @@ public final class Catalog {
             scenarios.delete(scenario.location(), SCENARIO, stubs);
             return null;
         });
+    }
+
+    public synchronized void validateScenarioGroupRename(ScenarioGroupAddress group, String name) {
+        validateScenarioGroupMove(group, ScenarioTree.parentOf(group), name);
+    }
+
+    public synchronized void validateScenarioRename(ScenarioAddress scenario, String name) {
+        validateScenarioMove(scenario, ScenarioTree.parentOf(scenario.location()), name);
+    }
+
+    public synchronized void validateScenarioGroupMove(ScenarioGroupAddress group, ScenarioGroupAddress parent,
+                                                       String name) {
+        ScenarioGroupAddress target = new ScenarioGroupAddress(parent.getProject(), parent.childPath(name));
+        catalogOperation(() -> {
+            scenarios.validateMove(group, target, GROUP, stubs);
+            return null;
+        });
+    }
+
+    public synchronized void validateScenarioMove(ScenarioAddress scenario, ScenarioGroupAddress parent, String name) {
+        ScenarioAddress target = new ScenarioAddress(parent.getProject(), parent.childPath(name));
+        catalogOperation(() -> {
+            scenarios.validateMove(scenario.location(), target.location(), SCENARIO, stubs);
+            return null;
+        });
+    }
+
+    public synchronized void validateScenarioGroupDeletion(ScenarioGroupAddress group) {
+        catalogOperation(() -> scenarios.validateDeletion(group, GROUP, stubs));
+    }
+
+    public synchronized void validateScenarioDeletion(ScenarioAddress scenario) {
+        catalogOperation(() -> scenarios.validateDeletion(scenario.location(), SCENARIO, stubs));
     }
 
     private ScenarioGroupAddress transferScenarioGroup(ScenarioGroupAddress from, ScenarioGroupAddress parent,
