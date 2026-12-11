@@ -1,0 +1,24 @@
+services:
+  wiremock:
+    build:
+      target: runtime-catalog
+    environment:
+      ZETA_CATALOG_ROOT: /opt/zeta/catalog
+    command:
+      - --max-request-journal-entries=300
+      - --max-template-cache-entries=0
+    ports:
+      - "127.0.0.1:${ZETA_CATALOG_PORT:?Select the Catalog dev or demo env file}:8080"
+    volumes:
+      - type: bind
+        source: "${ZETA_CATALOG_HOST_ROOT:?Select the Catalog dev or demo env file}"
+        target: /opt/zeta/catalog
+        read_only: false
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${ZETA_CATALOG_HOST_ROOT:?Select the Catalog dev or demo env file}/__files"
+        target: /home/wiremock/__files
+        read_only: true
+        bind:
+          create_host_path: false

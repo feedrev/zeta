@@ -70,6 +70,11 @@ public final class Catalog {
         }
     }
 
+    /** Root used by readers of the persistent response files. */
+    public Path responseRoot() {
+        return paths.responseRoot();
+    }
+
     public synchronized List<ProjectAddress> listProjects() {
         List<ProjectAddress> projects = new ArrayList<>();
         try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(root)) {
