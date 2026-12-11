@@ -51,6 +51,19 @@ final class ScenarioState {
         return activeScenario != null && activeScenario.equals(scenario);
     }
 
+    boolean isActiveCatalogScenario(ScenarioAddress scenario) {
+        return scenario.equals(activeCatalogScenario);
+    }
+
+    UUID findInstalledCatalogId(StubAddress address) {
+        return installedCatalogMappings.get(address);
+    }
+
+    boolean isCatalogIdUsedByAnotherStub(StubAddress address, UUID id) {
+        return installedCatalogMappings.entrySet().stream()
+                .anyMatch(entry -> !entry.getKey().equals(address) && id.equals(entry.getValue()));
+    }
+
     void markScenarioActive(String scenario) {
         activeScenario = scenario;
     }

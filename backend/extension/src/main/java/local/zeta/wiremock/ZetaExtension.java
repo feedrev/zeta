@@ -3,6 +3,7 @@ package local.zeta.wiremock;
 import local.zeta.api.ZetaApi;
 import local.zeta.catalog.Catalog;
 import local.zeta.catalog.ScenarioAddress;
+import local.zeta.catalog.StubAddress;
 import local.zeta.ui.ZetaUiRoutes;
 import local.zeta.runtime.ZetaJournal;
 import local.zeta.runtime.ZetaService;
@@ -50,6 +51,14 @@ public final class ZetaExtension implements AdminApiExtension, ServeEventListene
 
     public Map<String, Object> activateCatalogScenario(ScenarioAddress scenario) {
         return service.activateCatalogScenario(scenario);
+    }
+
+    public Map<String, Object> saveCatalogMapping(StubAddress address, String content) {
+        return service.saveCatalogMapping(address, content);
+    }
+
+    public Map<String, Object> saveCatalogBody(StubAddress address, byte[] bytes) {
+        return service.saveCatalogBody(address, bytes);
     }
 
     public Map<String, Object> stopScenario() {

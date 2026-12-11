@@ -328,6 +328,28 @@ public final class Catalog {
         return catalogOperation(() -> stubs.readMapping(stub));
     }
 
+    public synchronized MappingSavePreview previewMappingSave(StubAddress stub, String text) {
+        return catalogOperation(() -> {
+            stubs.validateMappingSave(stub, text);
+            return new MappingSavePreview(CatalogPaths.bodyFileName(stub), paths.wireMockKey(stub));
+        });
+    }
+
+    public synchronized void checkMappingSaveLimits(StubAddress stub, String text) {
+        catalogOperation(() -> {
+            bundleReader.checkReplacementLimits(stub, stubs.mappingSize(text), true);
+            return null;
+        });
+    }
+
+    public synchronized void checkBodySaveLimits(StubAddress stub, byte[] bytes) {
+        catalogOperation(() -> {
+            stubs.validateBodySave(stub, bytes);
+            bundleReader.checkReplacementLimits(stub, bytes.length, false);
+            return null;
+        });
+    }
+
     public synchronized void saveMapping(StubAddress stub, String text) {
         catalogOperation(() -> {
             stubs.saveMapping(stub, text);

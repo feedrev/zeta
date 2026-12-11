@@ -1,6 +1,7 @@
 package local.zeta.runtime;
 
 import local.zeta.catalog.Catalog;
+import local.zeta.catalog.MappingSavePreview;
 import local.zeta.catalog.ScenarioAddress;
 import local.zeta.catalog.StubAddress;
 import local.zeta.wiremock.mapping.MappingException;
@@ -11,14 +12,17 @@ import local.zeta.wiremock.mapping.WireMockMappingPreparer;
 import local.zeta.workspace.ScenarioDeletionPlan;
 import local.zeta.workspace.ScenarioMappingBudget;
 import local.zeta.workspace.ScenarioRenamePlan;
+import local.zeta.workspace.WorkspaceErrorCode;
 import local.zeta.workspace.WorkspaceException;
 import local.zeta.workspace.WorkspaceService;
+import local.zeta.workspace.WorkspaceWriteException;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * Coordinates a dedicated WireMock. Lock order: service, then Workspace or Catalog.
@@ -87,10 +91,7 @@ public final class ZetaService {
     }
 
     public synchronized Map<String, Object> activateCatalogScenario(ScenarioAddress scenario) {
-        if (catalog == null) {
-            throw new IllegalStateException("This service was assembled for the legacy workspace");
-        }
-        synchronized (catalog) {
+        synchronized (requireCatalog()) {
             return replaceCatalogScenario(scenario);
         }
     }
@@ -143,6 +144,122 @@ public final class ZetaService {
             throw cleanupFailure(error);
         }
         return snapshot();
+    }
+
+    public synchronized Map<String, Object> saveCatalogMapping(StubAddress address, String content) {
+        synchronized (requireCatalog()) {
+            boolean active = scenarioState.isActiveCatalogScenario(address.getScenario());
+            Map<String, Object> result = catalogSaveResult(address, active);
+            UUID installedId = active ? scenarioState.findInstalledCatalogId(address) : null;
+
+            MappingSavePreview preview;
+            PreparedMapping prepared;
+            try {
+                preview = catalog.previewMappingSave(address, content);
+                prepared = mappings.prepareStub(address, content, preview.getBodyFileName(), preview.getWireMockKey());
+                if (active) catalog.checkMappingSaveLimits(address, content);
+            } catch (MappingException error) {
+                throw failure(ScenarioErrorCode.INVALID_MAPPING, error.getMessage(), result, error);
+            } catch (WorkspaceException error) {
+                ScenarioErrorCode code = error.getProblem() == WorkspaceErrorCode.INVALID_MAPPING
+                        ? ScenarioErrorCode.INVALID_MAPPING : ScenarioErrorCode.MAPPING_APPLY_FAILED;
+                throw failure(code, error.getMessage(), result, error);
+            }
+
+            if (active) {
+                requireInstalledMapping(address, installedId, preview.getWireMockKey(), prepared, result);
+            }
+            WorkspaceWriteException publicationWarning = null;
+            try {
+                catalog.saveMapping(address, content);
+            } catch (WorkspaceWriteException error) {
+                if (!error.isPublished()) {
+                    throw catalogWriteFailure(ScenarioErrorCode.MAPPING_APPLY_FAILED, result, active, error);
+                }
+                publicationWarning = error;
+            } catch (WorkspaceException error) {
+                throw catalogWriteFailure(ScenarioErrorCode.MAPPING_APPLY_FAILED, result, active, error);
+            }
+            result.put("saved", true);
+            if (active) {
+                try {
+                    adapter.edit(prepared);
+                } catch (RuntimeException error) {
+                    ScenarioException failure = afterFailure(ScenarioErrorCode.MAPPING_APPLY_FAILED, result, error);
+                    if (publicationWarning != null) failure.addSuppressed(publicationWarning);
+                    throw failure;
+                }
+                result.put("applied", true);
+            }
+            if (publicationWarning != null) {
+                throw failure(ScenarioErrorCode.MAPPING_APPLY_FAILED, publicationWarning.getMessage(),
+                        result, publicationWarning);
+            }
+            result.put("state", snapshot());
+            return result;
+        }
+    }
+
+    public synchronized Map<String, Object> saveCatalogBody(StubAddress address, byte[] bytes) {
+        synchronized (requireCatalog()) {
+            boolean active = scenarioState.isActiveCatalogScenario(address.getScenario());
+            Map<String, Object> result = catalogSaveResult(address, false);
+            if (active) {
+                try {
+                    catalog.checkBodySaveLimits(address, bytes);
+                } catch (WorkspaceException error) {
+                    throw failure(ScenarioErrorCode.BODY_SAVE_FAILED, error.getMessage(), result, error);
+                }
+            }
+            try {
+                catalog.saveBody(address, bytes);
+            } catch (WorkspaceException error) {
+                throw catalogWriteFailure(ScenarioErrorCode.BODY_SAVE_FAILED, result, active, error);
+            }
+            result.put("saved", true);
+            result.put("applied", active);
+            result.put("state", snapshot());
+            return result;
+        }
+    }
+
+    private void requireInstalledMapping(StubAddress address, UUID installedId, String wireMockKey,
+                                         PreparedMapping prepared, Map<String, Object> result) {
+        if (installedId == null || scenarioState.requiresRuntimeCleanup()) {
+            throw failure(ScenarioErrorCode.MAPPING_APPLY_FAILED, "The active stub has no confirmed installed mapping",
+                    result, null);
+        }
+        identify(prepared, installedId, result, id -> scenarioState.isCatalogIdUsedByAnotherStub(address, id));
+
+        boolean installed;
+        try {
+            installed = adapter.isInstalled(installedId, wireMockKey);
+        } catch (RuntimeException error) {
+            throw failure(ScenarioErrorCode.MAPPING_APPLY_FAILED, error.getMessage(), result, error);
+        }
+        if (!installed) {
+            throw failure(ScenarioErrorCode.MAPPING_APPLY_FAILED, "The installed mapping does not match the active stub",
+                    result, null);
+        }
+    }
+
+    private static Map<String, Object> catalogSaveResult(StubAddress address, boolean runtimeUpdateRequired) {
+        return new LinkedHashMap<>(Map.of("address", address, "saved", false, "applied", false,
+                "runtimeUpdateRequired", runtimeUpdateRequired));
+    }
+
+    private ScenarioException catalogWriteFailure(ScenarioErrorCode code, Map<String, Object> result,
+                                                  boolean active, WorkspaceException error) {
+        if (error instanceof WorkspaceWriteException) {
+            boolean published = ((WorkspaceWriteException) error).isPublished();
+            // A null saved flag denotes an unconfirmed file replacement.
+            result.put("saved", published ? Boolean.TRUE : null);
+            if (active && !published) {
+                return afterFailure(code, result, error);
+            }
+            result.put("applied", active && published);
+        }
+        return failure(code, error.getMessage(), result, error);
     }
 
     public synchronized Map<String, Object> saveScenarioFile(String path, String content) {
@@ -271,6 +388,13 @@ public final class ZetaService {
         }
     }
 
+    private Catalog requireCatalog() {
+        if (catalog == null) {
+            throw new IllegalStateException("This service was assembled for the legacy workspace");
+        }
+        return catalog;
+    }
+
     private WorkspaceService requireWorkspace() {
         if (workspace == null) {
             throw new IllegalStateException("This service was assembled for Catalog");
@@ -294,13 +418,18 @@ public final class ZetaService {
      * Preserve file identity and reject UUID collisions within the active scenario.
      */
     private void identify(PreparedMapping prepared, UUID previous, Map<String, Object> fileResult) {
+        identify(prepared, previous, fileResult, id -> scenarioState.isIdUsedByAnotherMapping(id, previous));
+    }
+
+    private void identify(PreparedMapping prepared, UUID previous, Map<String, Object> fileResult,
+                          Predicate<UUID> conflicts) {
         if (previous != null) {
             if (prepared.getDeclaredId() != null && !previous.equals(prepared.getDeclaredId())) {
                 throw failure(ScenarioErrorCode.MAPPING_ID_CHANGE, "Changing the UUID of an installed mapping is not supported", fileResult, null);
             }
             prepared.setId(previous);
         }
-        if (scenarioState.isIdUsedByAnotherMapping(prepared.getId(), previous)) {
+        if (conflicts.test(prepared.getId())) {
             throw failure(ScenarioErrorCode.MAPPING_ID_CONFLICT, "UUID belongs to another source file of the active scenario", fileResult, null);
         }
     }
@@ -323,7 +452,7 @@ public final class ZetaService {
         try {
             clear();
         } catch (RuntimeException cleanup) {
-            error.addSuppressed(cleanup);
+            if (cleanup != error) error.addSuppressed(cleanup);
             message += "; runtime cleanup failed: " + cleanup.getMessage();
         }
         return failure(code, message, fileResult, error);

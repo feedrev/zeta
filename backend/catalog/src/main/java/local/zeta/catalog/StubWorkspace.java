@@ -161,11 +161,19 @@ final class StubWorkspace {
         return readStoredMapping(stub, null);
     }
 
-    void saveMapping(StubAddress stub, String text) throws IOException {
+    void validateMappingSave(StubAddress stub, String text) throws IOException {
         readMapping(stub);
         writer.validateContent(text);
         CatalogMapping.validate(text, bodyFileName(stub));
-        writer.writeFile(paths.mappingFile(stub), text);
+    }
+
+    long mappingSize(String text) {
+        return writer.encodedSize(text);
+    }
+
+    void saveMapping(StubAddress stub, String text) throws IOException {
+        validateMappingSave(stub, text);
+        writer.writeFileWithOutcome(paths.mappingFile(stub), text);
     }
 
     byte[] readBody(StubAddress stub) throws IOException {
@@ -173,9 +181,14 @@ final class StubWorkspace {
         return readBodyFile(paths.responseFile(stub));
     }
 
+    void validateBodySave(StubAddress stub, byte[] bytes) throws IOException {
+        readMapping(stub);
+        writer.validateBinarySize(bytes);
+    }
+
     void saveBody(StubAddress stub, byte[] bytes) throws IOException {
         readMapping(stub);
-        writer.writeFile(paths.responseFile(stub), bytes);
+        writer.writeFileWithOutcome(paths.responseFile(stub), bytes);
     }
 
     String readStoredMapping(StubAddress stub, ScenarioMappingBudget budget) throws IOException {
