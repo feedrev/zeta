@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { confirmSave, isDirty, saveSnapshot } from './mappingSave.js';
 import readStubDocument from './readStubDocument.js';
 
 const initial = {
@@ -21,7 +22,7 @@ function toggled(values, key) {
   return next;
 }
 
-export default function useScenarioPanel(project) {
+export default function useScenarioPanel(project, runtime) {
   const [projects, setProjects] = useState(() => new Map());
   const update = change => setProjects(previous => {
     const panel = previous.get(project) ?? initial;
@@ -42,11 +43,7 @@ export default function useScenarioPanel(project) {
     });
 
     function finish(result) {
-      if (controller.signal.aborted) return;
-      update(panel => ({
-        ...panel,
-        tabs: panel.tabs.map(item => item.controller === controller ? { ...item, ...result } : item),
-      }));
+      if (!controller.signal.aborted) updateTab(loading, result);
     }
 
     readStubDocument(tab.address, tab.kind, controller.signal).then(
@@ -55,8 +52,12 @@ export default function useScenarioPanel(project) {
     );
   }
 
-  function openDocument(address, kind) {
+  function openDocument(address, kind, otherTabs) {
     const id = JSON.stringify([address.project, address.scenario, address.stub, kind]);
+    if (otherTabs.some(tab => tab.id === id)) {
+      window.alert('Этот документ уже открыт в другой панели. Чтобы открыть его здесь, сначала закройте вкладку там.');
+      return;
+    }
     const existing = current.tabs.find(tab => tab.id === id);
     if (existing) {
       update(panel => activate(panel, existing));
@@ -69,8 +70,29 @@ export default function useScenarioPanel(project) {
     });
   }
 
+  function updateTab(tab, patch) {
+    update(panel => ({
+      ...panel,
+      tabs: panel.tabs.map(item => item.controller === tab.controller ? { ...item, ...patch } : item),
+    }));
+  }
+
+  async function saveDocument(tab, snapshot) {
+    if (tab.kind !== 'mapping' || tab.status !== 'ready' || tab.saving) return;
+    if (snapshot === tab.saved && !tab.outcomeUnknown) return;
+    if (!confirmSave(tab)) return;
+    updateTab(tab, { saving: true, saveMessage: '' });
+    const result = await saveSnapshot(tab, snapshot, runtime);
+    updateTab(tab, result);
+  }
+
   function closeDocument(id) {
     const tab = current.tabs.find(item => item.id === id);
+    if (tab.saving) {
+      window.alert('Дождитесь завершения сохранения mapping.');
+      return;
+    }
+    if (isDirty(tab) && !window.confirm('Закрыть «' + tab.address.stub + '»? Несохранённые изменения будут потеряны.')) return;
     tab.controller.abort();
     update(panel => {
       const tabs = panel.tabs.filter(item => item.id !== id);
@@ -84,6 +106,10 @@ export default function useScenarioPanel(project) {
 
   return {
     ...current,
+    saving: [...projects.values()].some(panel => panel.tabs.some(tab => tab.saving)),
+    dirty: [...projects.values()].some(panel => panel.tabs.some(isDirty)),
+    changeDocument: (tab, text) => updateTab(tab, { text }),
+    saveDocument,
     openDocument,
     closeDocument,
     retryDocument: load,

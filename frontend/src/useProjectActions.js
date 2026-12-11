@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { createProject, deleteProject, renameProject } from './api/catalog.js';
 
-export default function useProjectActions({ project, projects, runtime, setProject, changeAddress, trees, hasDocuments }) {
+export default function useProjectActions({ project, projects, runtime, setProject, changeAddress, trees, hasDocuments, saving }) {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
-  const busy = pending || projects.status === 'loading' || runtime.status === 'loading';
+  const busy = saving || pending || projects.status === 'loading' || runtime.status === 'loading';
 
   async function run(kind, send) {
     if (busy) return;
@@ -71,5 +71,5 @@ export default function useProjectActions({ project, projects, runtime, setProje
     }
   }
 
-  return { busy, pending, create, rename, remove, message, dismiss: () => setMessage('') };
+  return { busy, pending, saving, create, rename, remove, message, dismiss: () => setMessage('') };
 }

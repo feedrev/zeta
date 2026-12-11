@@ -38,7 +38,11 @@ export async function readStubTree({ project, scenario }, signal) {
 
 export async function readMapping(address, signal) {
   const response = await readDocument('/stubs/mapping', address, 'text/plain', signal);
-  return response.text();
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await response.arrayBuffer());
+}
+
+export function saveMapping(address, text) {
+  return requestJson('/stubs/mapping', { method: 'PUT', query: address, text });
 }
 
 export async function readBody(address, signal) {

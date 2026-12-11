@@ -38,8 +38,8 @@ export default function App() {
   const runtime = useInitialLoad(readRuntime);
   const [project, setProject] = useState('');
 
-  const leftScenario = useScenarioPanel(project);
-  const rightScenario = useScenarioPanel(project);
+  const leftScenario = useScenarioPanel(project, runtime);
+  const rightScenario = useScenarioPanel(project, runtime);
   const trees = useCatalogTrees(project);
 
   function changeAddress(destination) {
@@ -49,7 +49,27 @@ export default function App() {
   }
 
   const hasDocuments = leftScenario.tabs.length > 0 || rightScenario.tabs.length > 0;
-  const actions = useProjectActions({ project, projects, runtime, setProject, changeAddress, trees, hasDocuments });
+  const saving = leftScenario.saving || rightScenario.saving;
+  const unsaved = saving || leftScenario.dirty || rightScenario.dirty;
+  const actions = useProjectActions({ project, projects, runtime, setProject, changeAddress, trees, hasDocuments, saving });
+
+  useEffect(() => {
+    if (!unsaved) return;
+    function warn(event) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [unsaved]);
+
+  function panelWithActions(panel, other) {
+    return {
+      ...panel,
+      openDocument: (address, kind) => panel.openDocument(address, kind, other.tabs),
+      saveBlocked: actions.busy,
+    };
+  }
 
   useEffect(() => {
     if (project && projects.data && !projects.data.projects.some(item => item.project === project)) {
@@ -67,7 +87,8 @@ export default function App() {
         </div>
       )}
       <Workspace projectPending={actions.pending} project={project} activeScenario={runtime.data?.activeScenario}
-        trees={trees} leftScenario={leftScenario} rightScenario={rightScenario} />
+        trees={trees} leftScenario={panelWithActions(leftScenario, rightScenario)}
+        rightScenario={panelWithActions(rightScenario, leftScenario)} />
     </div>
   );
 }

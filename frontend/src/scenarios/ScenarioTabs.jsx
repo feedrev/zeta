@@ -1,9 +1,11 @@
 import React from 'react';
+import { isDirty } from './mappingSave.js';
 import DocumentTabs from '../components/DocumentTabs.jsx';
 
 export default function ScenarioTabs({ panel, editorId, kind }) {
   const tabs = panel.tabs.filter(tab => tab.kind === kind).map(tab => ({
     id: tab.id,
+    dirty: isDirty(tab),
     label: tab.stubName + ' · ' + tab.label,
     title: tab.address.scenario + ' / ' + tab.address.stub + ' · ' + tab.label,
     icon: kind === 'mapping' ? 'mapping' : 'file',

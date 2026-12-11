@@ -21,6 +21,16 @@ function bodyContent(bytes) {
 }
 
 export default async function readStubDocument(address, kind, signal) {
-  if (kind === 'mapping') return { text: await readMapping(address, signal), format: 'JSON' };
+  if (kind === 'mapping') {
+    const source = await readMapping(address, signal);
+    const hasBom = source.startsWith('\uFEFF');
+    const separators = source.match(/\r\n|\r|\n/g) ?? [];
+    // CodeMirror exposes LF through doc.toString(). Compare drafts in that same form.
+    const text = (hasBom ? source.slice(1) : source).replace(/\r\n?/g, '\n');
+    return {
+      format: 'JSON', text, saved: text, hasBom,
+      lineSeparator: separators[0] ?? '\n', mixedLineEndings: new Set(separators).size > 1,
+    };
+  }
   return bodyContent(await readBody(address, signal));
 }

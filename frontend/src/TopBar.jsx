@@ -59,7 +59,7 @@ export default function TopBar({ projects, project, onProjectChange, runtime, ac
           aria-label="Повторить загрузку проектов" title={projects.message}>Повторить</button>
       )}
       <div className="active-scenario" role="status">
-        <RuntimeStatus runtime={runtime} pending={actions.pending} />
+        <RuntimeStatus runtime={runtime} pending={actions.pending || actions.saving} />
       </div>
     </header>
   );

@@ -15,11 +15,14 @@ export async function readDocument(path, query, mediaType, signal) {
   }
 }
 
-export async function requestJson(path, { method = 'GET', query, body, signal, expectedStatus = 200 } = {}) {
+export async function requestJson(path, { method = 'GET', query, body, text, signal, expectedStatus = 200 } = {}) {
   const params = new URLSearchParams(query).toString();
   const url = API_BASE + path + (params ? '?' + params : '');
   const options = { method, signal };
-  if (body !== undefined) {
+  if (text !== undefined) {
+    options.headers = { 'Content-Type': 'text/plain; charset=utf-8' };
+    options.body = text;
+  } else if (body !== undefined) {
     options.headers = { 'Content-Type': 'application/json' };
     options.body = JSON.stringify(body);
   }

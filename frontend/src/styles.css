@@ -322,6 +322,7 @@ button:focus-visible, select:focus-visible {
 .tab-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scenario-tab .tab-close { align-self: center; width: 20px; height: 24px; margin-right: 2px; }
 .editor-save { align-self: center; margin: 0 3px; }
+.mapping-message { padding: 4px 8px; max-height: 35%; overflow: auto; overflow-wrap: anywhere; color: #e5b567; font-size: 11px; }
 .editor-save.is-dirty { color: #d6ae58; }
 .editor-context { flex-shrink: 0; overflow: hidden; padding: 4px 8px; border-bottom: 1px solid var(--border-color); color: var(--text-secondary); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .scenario-editor-document { flex: 1; min-width: 0; min-height: 0; overflow: auto; overflow-wrap: anywhere; }
