@@ -40,6 +40,12 @@ function StubNodes({ nodes, panel }) {
         <div className="stub-name" title={address.stub}>
           <Icon name="mapping" /><span className="tree-label">{nameOf(address.stub)}</span>
         </div>
+        <div className="stub-file-actions">
+          <button type="button" disabled={panel.projectPending} title={address.stub + ' · Mapping'}
+            onClick={() => panel.openDocument(address, 'mapping')}><Icon name="mapping" />Mapping</button>
+          <button type="button" disabled={panel.projectPending} title={address.stub + ' · Ответ'}
+            onClick={() => panel.openDocument(address, 'body')}><Icon name="file" />Ответ</button>
+        </div>
       </li>
     );
   });

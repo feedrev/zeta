@@ -1,4 +1,4 @@
-import { requestJson } from './http.js';
+import { readDocument, requestJson } from './http.js';
 
 export async function listProjects(signal) {
   const result = await requestJson('/projects', { signal });
@@ -34,4 +34,14 @@ export async function readStubTree({ project, scenario }, signal) {
     throw new Error('Некорректное дерево заглушек.');
   }
   return nodes;
+}
+
+export async function readMapping(address, signal) {
+  const response = await readDocument('/stubs/mapping', address, 'text/plain', signal);
+  return response.text();
+}
+
+export async function readBody(address, signal) {
+  const response = await readDocument('/stubs/body', address, 'application/octet-stream', signal);
+  return new Uint8Array(await response.arrayBuffer());
 }

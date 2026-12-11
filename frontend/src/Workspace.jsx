@@ -10,7 +10,7 @@ const columns = [
 ];
 const rows = [{ id: 'workspace' }];
 
-export default function Workspace({ project, activeScenario, trees, leftScenario, rightScenario }) {
+export default function Workspace({ project, activeScenario, trees, leftScenario, rightScenario, projectPending }) {
   const [panels, setPanels] = useState({
     left: { sectionId: 'scenarios', visible: true },
     right: { sectionId: 'journal', visible: true },
@@ -40,7 +40,7 @@ export default function Workspace({ project, activeScenario, trees, leftScenario
     <WorkPanel side={side} sectionId={panels[side].sectionId}
       canHide={bothVisible} onHide={() => hidePanel(side)}>
       {panels[side].sectionId === 'scenarios' && (
-        <ScenarioSection project={project} activeScenario={activeScenario} trees={trees}
+        <ScenarioSection side={side} projectPending={projectPending} project={project} activeScenario={activeScenario} trees={trees}
           panel={side === 'left' ? leftScenario : rightScenario} />
       )}
     </WorkPanel>

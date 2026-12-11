@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { createProject, deleteProject, renameProject } from './api/catalog.js';
 
-export default function useProjectActions({ project, projects, runtime, setProject, changeAddress, trees }) {
+export default function useProjectActions({ project, projects, runtime, setProject, changeAddress, trees, hasDocuments }) {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
   const busy = pending || projects.status === 'loading' || runtime.status === 'loading';
@@ -52,12 +52,20 @@ export default function useProjectActions({ project, projects, runtime, setProje
     if (name !== null) run('create', () => createProject(name));
   }
 
+  function blockedByDocuments() {
+    if (!hasDocuments) return false;
+    setMessage('Чтобы переименовать или удалить проект, закройте его вкладки Mapping и Ответ в обеих панелях.');
+    return true;
+  }
+
   function rename() {
+    if (blockedByDocuments()) return;
     const name = window.prompt('Новое имя проекта «' + project + '». Активный сценарий этого проекта будет остановлен.', project);
     if (name !== null) run('rename', () => renameProject(project, name));
   }
 
   function remove() {
+    if (blockedByDocuments()) return;
     if (window.confirm('Удалить проект «' + project + '» со всеми сценариями и заглушками? Активный сценарий этого проекта будет остановлен.')) {
       run('delete', () => deleteProject(project));
     }

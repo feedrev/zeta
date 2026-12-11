@@ -324,7 +324,7 @@ button:focus-visible, select:focus-visible {
 .editor-save { align-self: center; margin: 0 3px; }
 .editor-save.is-dirty { color: #d6ae58; }
 .editor-context { flex-shrink: 0; overflow: hidden; padding: 4px 8px; border-bottom: 1px solid var(--border-color); color: var(--text-secondary); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-.scenario-editor-document { flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+.scenario-editor-document { flex: 1; min-width: 0; min-height: 0; overflow: auto; overflow-wrap: anywhere; }
 .code-editor-host { height: 100%; min-width: 0; min-height: 0; overflow: hidden; }
 .scenario-editor-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; padding: 3px 8px; border-top: 1px solid var(--border-color); color: var(--text-secondary); background: var(--panel-bg); font-size: 10px; }
 .scenario-editor-empty { margin: 0; padding: 12px; color: var(--text-secondary); font-size: 12px; }

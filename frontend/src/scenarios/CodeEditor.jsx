@@ -59,7 +59,7 @@ export default function CodeEditor({ document, value, session, onChange, onSave,
       document.format === 'XML' ? xml() : document.format === 'JSON' ? json() : [],
       EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly),
       EditorView.contentAttributes.of({
-        'aria-label': `${document.stubName ?? document.name} · ${document.label ?? 'Ответ'} · ${document.fileName}`,
+        'aria-label': `${document.stubName ?? document.name} · ${document.label ?? 'Ответ'}${document.fileName ? ' · ' + document.fileName : ''}`,
         ...(readOnly ? { 'aria-readonly': 'true', tabindex: '0' } : {}),
       }),
     ]) });

@@ -48,7 +48,8 @@ export default function App() {
     setProject(destination);
   }
 
-  const actions = useProjectActions({ project, projects, runtime, setProject, changeAddress, trees });
+  const hasDocuments = leftScenario.tabs.length > 0 || rightScenario.tabs.length > 0;
+  const actions = useProjectActions({ project, projects, runtime, setProject, changeAddress, trees, hasDocuments });
 
   useEffect(() => {
     if (project && projects.data && !projects.data.projects.some(item => item.project === project)) {
@@ -65,7 +66,7 @@ export default function App() {
           <button type="button" className="compact-button" onClick={actions.dismiss}>Закрыть</button>
         </div>
       )}
-      <Workspace project={project} activeScenario={runtime.data?.activeScenario}
+      <Workspace projectPending={actions.pending} project={project} activeScenario={runtime.data?.activeScenario}
         trees={trees} leftScenario={leftScenario} rightScenario={rightScenario} />
     </div>
   );

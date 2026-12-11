@@ -1,5 +1,20 @@
 export const API_BASE = '/__zeta/api';
 
+export async function readDocument(path, query, mediaType, signal) {
+  const url = API_BASE + path + '?' + new URLSearchParams(query);
+  let response;
+  try {
+    response = await fetch(url, { signal });
+    const type = response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
+    if (response.status === 200 && type === mediaType) return response;
+    const result = type === 'application/json' ? await response.json() : null;
+    throw new Error(result?.error?.message || 'Неожиданный ответ API Zeta (HTTP ' + response.status + ').');
+  } catch (error) {
+    if (response || signal.aborted) throw error;
+    throw new Error('Нет связи с API Zeta.', { cause: error });
+  }
+}
+
 export async function requestJson(path, { method = 'GET', query, body, signal, expectedStatus = 200 } = {}) {
   const params = new URLSearchParams(query).toString();
   const url = API_BASE + path + (params ? '?' + params : '');

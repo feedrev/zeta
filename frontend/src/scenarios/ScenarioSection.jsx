@@ -1,7 +1,8 @@
 import React from 'react';
+import ScenarioEditors from './ScenarioEditors.jsx';
 import ScenarioTree from './ScenarioTree.jsx';
 
-export default function ScenarioSection({ project, activeScenario, panel, trees }) {
+export default function ScenarioSection({ side, projectPending, project, activeScenario, panel, trees }) {
   if (!project) return <div className="section-placeholder">Выберите проект в верхней панели.</div>;
 
   const { tree } = trees;
@@ -18,10 +19,10 @@ export default function ScenarioSection({ project, activeScenario, panel, trees 
             : tree.error ? <div className="empty-scenario" role="alert">
               {tree.error} <button type="button" className="compact-button" onClick={trees.retry}>Повторить</button>
             </div>
-              : <ScenarioTree nodes={tree.nodes} panel={panel} activeScenario={activeScenario}
+              : <ScenarioTree nodes={tree.nodes} panel={{ ...panel, projectPending }} activeScenario={activeScenario}
                 stubs={tree.stubs} loadStubs={trees.loadStubs} />}
         </nav>
-        <div className="section-placeholder">Редакторы пока не подключены.</div>
+        <ScenarioEditors key={project} side={side} project={project} panel={panel} />
       </div>
     </div>
   );

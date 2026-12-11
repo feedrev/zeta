@@ -3,23 +3,34 @@ import Icon from '../Icons.jsx';
 import CodeEditor from './CodeEditor.jsx';
 import ScenarioTabs from './ScenarioTabs.jsx';
 
+function DocumentContent({ tab, onRetry }) {
+  if (tab.status === 'loading') return <p className="scenario-editor-empty" role="status">Загрузка…</p>;
+  if (tab.status === 'error') {
+    return (
+      <div className="scenario-editor-empty" role="alert">
+        {tab.message} <button type="button" className="compact-button" onClick={onRetry}>Повторить</button>
+      </div>
+    );
+  }
+  if (tab.format === 'BINARY') {
+    return <p className="scenario-editor-empty">Тело ответа ({tab.bytes.length} байт) содержит двоичные данные или использует другую кодировку. Текстовый просмотр недоступен.</p>;
+  }
+  if (tab.text === '') return <p className="scenario-editor-empty">Документ пуст</p>;
+  return <CodeEditor document={tab} session={tab.editorSession} value={tab.text} readOnly />;
+}
+
 export default function ScenarioEditor({ side, project, panel, kind, canCollapse, onRestoreOther }) {
   const tab = panel.tabs.find((item) => item.id === panel.activeDocuments[kind]);
-  const doc = tab ? panel.documents[tab.id] : null;
-  const editorId = `${side}-${project.id}-${kind}-editor`;
+  const editorId = `${side}-${encodeURIComponent(project)}-${kind}-editor`;
   const label = kind === 'mapping' ? 'Mapping' : 'Ответы';
   const otherLabel = kind === 'mapping' ? 'ответов' : 'mappings';
-  const dirty = doc && panel.isDirty(doc.id);
+  const context = tab && tab.address.scenario + ' / ' + tab.address.stub + ' · ' + tab.label;
 
   return (
     <section className="scenario-editor" aria-label={`Редактор ${kind === 'mapping' ? 'mappings' : 'ответов'}`}>
       <div className="scenario-editor-heading">
         <span className="editor-kind-label">{label}</span>
         <ScenarioTabs panel={panel} editorId={editorId} kind={kind} />
-        <button type="button" className={`icon-button editor-save${dirty ? ' is-dirty' : ''}`}
-          disabled={!dirty} title="Сохранить в памяти страницы (Ctrl+S / Cmd+S)"
-          aria-label={`Сохранить ${kind === 'mapping' ? 'mapping' : 'ответ'} в памяти страницы`}
-          onClick={() => panel.saveDocument(doc.id, panel.valueFor(doc.id))}><Icon name="save" /></button>
         {onRestoreOther && (
           <button type="button" className="icon-button editor-restore" onClick={onRestoreOther}
             title={`Восстановить редактор ${otherLabel}`} aria-label={`Восстановить редактор ${otherLabel}`}>
@@ -32,20 +43,16 @@ export default function ScenarioEditor({ side, project, panel, kind, canCollapse
           <Icon name={kind === 'mapping' ? 'collapseUp' : 'collapseDown'} />
         </button>
       </div>
-      {doc ? (
+      {tab ? (
         <>
-          <div className="editor-context" title={`${doc.scenarioName} / ${doc.stubName} / ${doc.fileName}`}>
-            {doc.scenarioName} / {doc.stubName} · {doc.label} · {doc.fileName}
-          </div>
+          <div className="editor-context" title={context}>{context}</div>
           <div className="scenario-editor-document" role="tabpanel" id={editorId}
-            aria-labelledby={`${editorId}-tab-${encodeURIComponent(doc.id)}`}>
-            <CodeEditor document={doc} session={tab.editorSession} value={panel.valueFor(doc.id)}
-              onChange={(value) => panel.changeDocument(doc.id, value)}
-              onSave={(value) => panel.saveDocument(doc.id, value)} />
+            aria-labelledby={editorId + '-tab-' + encodeURIComponent(tab.id)}>
+            <DocumentContent tab={tab} onRetry={() => panel.retryDocument(tab)} />
           </div>
           <footer className="scenario-editor-footer">
-            <span>{doc.format}</span>
-            <span role="status">{dirty ? 'Несохранённые изменения' : 'Сохранено в памяти страницы'}</span>
+            <span>{tab.format}</span>
+            <span>Только чтение</span>
           </footer>
         </>
       ) : <p className="scenario-editor-empty">Выберите {kind === 'mapping' ? 'Mapping' : 'Ответ'} у заглушки в дереве.</p>}
