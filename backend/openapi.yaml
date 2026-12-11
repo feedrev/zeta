@@ -5,7 +5,7 @@ info:
   version: 0.1.0
   description: |
     В техническом окружении Catalog доступны 5 операций чтения, 23 структурные операции,
-    2 операции сохранения документов и 3 операции управления Runtime.
+    2 операции сохранения документов, 3 операции управления Runtime и 3 операции журнала.
     PUT принимает адрес в query и исходное содержимое документа в теле.
     Заголовок Content-Encoding можно опустить или указать identity.
     Размер документа ограничен ZETA_MAX_FILE_BYTES. WireMock буферизует тело до проверки.
@@ -20,14 +20,14 @@ info:
     Если после публикации возникло только предупреждение, сервер возвращает обычный 2xx.
     Все ответы этих операций содержат Cache-Control: no-store.
 
-    Остальные 18 операций относятся к штатному legacy-окружению. Для AI-агентов с MCP или
-    без него: сценарии, файлы и attributed journal. Административный API предназначен для доверенного
+    Остальные 15 операций относятся к штатному legacy-окружению и управляют сценариями
+    и файлами. Административный API предназначен для доверенного
     окружения; Zeta не реализует собственную HTTP-аутентификацию. Deployment может защищать native admin
     API отдельно. Схема не обещает uniform native WireMock/Jetty errors, транзакционность, rollback или
     exactly-once. После mutation failure/timeout прочитать listScenarios и затронутые объекты;
     cleanupRequired=true требует внимания даже при пустом installedMappings. Native full effective mapping
-    inventory среди этих операций отсутствует: state даёт индекс id/sourcePath, file content — source text,
-    journal detail — historical definition. Query validation отличается между functional areas; MIME
+    inventory среди этих операций отсутствует. State даёт индекс id/sourcePath, file content
+    содержит исходный текст. Query validation отличается между functional areas; MIME
     заголовки отдельно не проверяются, канонические body примеры используют application/json. WireMock
     NON_NULL опускает null-поля DTO; activeScenario в lifecycle/state всегда присутствует, включая null.
 
@@ -100,8 +100,7 @@ tags:
   - name: Response Files
     description: Общий __files workspace; mappings не переписываются, bodyFileName effects возможны.
   - name: Journal
-    description: Native attributed ServeEvents, фильтрация/detail/clear; bounded mutable history, не собственное
-      durable хранилище.
+    description: Общий журнал Catalog на основе событий WireMock. История ограничена и хранится в памяти.
 paths:
   /projects:
     servers:
@@ -1157,227 +1156,158 @@ paths:
           $ref: '#/components/responses/CatalogRuntimeFailure'
           description: Сбой очистки (CLEANUP_FAILED, фаза stop) или внутренняя ошибка.
   /requests:
+    servers:
+      - url: http://127.0.0.1:18083/__admin/zeta/api
+        description: Catalog dev
+      - url: http://127.0.0.1:18084/__admin/zeta/api
+        description: Catalog demo
     parameters:
       - $ref: '#/components/parameters/RequestOrigin'
       - $ref: '#/components/parameters/FetchSite'
       - $ref: '#/components/parameters/ZetaRequest'
     get:
-      tags:
-        - Journal
       operationId: listJournalRequests
-      summary: Получить страницу атрибутированного журнала
-      description: Непустое body и неизвестные query names запрещены; каждый параметр один раз и непустой.
-        Body проверяется раньше query, затем scenario/noScenario, затем unmatched/limit/offset. Без scenario/noScenario
-        выбираются все атрибутированные записи; фильтры взаимоисключающие. Unmatched=false не выбирает
-        только matched. Scenarios в ответе — имена всего журнала до filters/page. Native in-memory journal
-        отдаёт новые события первыми; Compose хранит максимум 300 native events. Это чтение; повтор может
-        увидеть другой набор, offset не стабильный cursor. ID из requests используется в detail. Admin-вызовы
-        сами по себе не создают нужный stub-serving traffic.
+      tags: [Catalog, Journal]
+      summary: Получить страницу общего журнала
+      description: |
+        События идут в порядке WireMock. Фильтр match применяется до подсчёта total
+        и выбора страницы. Совпадение определяется независимо от доступности источника.
+        При добавлении или вытеснении событий страницы могут смещаться.
+      parameters:
+        - name: match
+          in: query
+          description: Все события, только совпадения или только события без совпадения.
+          schema: {type: string, enum: [all, matched, unmatched], default: all}
+        - $ref: '#/components/parameters/JournalLimit'
+        - $ref: '#/components/parameters/JournalOffset'
       responses:
         '200':
-          description: Страница журнала после filters/pagination.
+          description: Страница журнала после фильтрации.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CatalogNoStore'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/JournalListResponse'
-              examples:
-                page:
-                  summary: Одна запись demo
-                  value:
-                    requests:
-                      - id: 22222222-2222-4222-8222-222222222222
-                        timestamp: '2026-10-25T10:00:00Z'
-                        scenario: demo
-                        noScenario: false
-                        method: GET
-                        url: /demo
-                        status: 200
-                        matched: true
-                    hasMore: false
-                    total: 1
-                    limit: 50
-                    offset: 0
-                    scenarios:
-                      - demo
+              example:
+                requests:
+                  - id: 22222222-2222-4222-8222-222222222222
+                    timestamp: '2026-10-25T10:00:00Z'
+                    method: GET
+                    url: /demo
+                    status: 200
+                    matched: true
+                    source: null
+                limit: 50
+                offset: 0
+                total: 1
+                hasMore: false
         '400':
-          description: '400 INVALID_REQUEST: unknown/repeated/empty query, неверные filters/boolean/page
-            range или непустое body.'
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/ErrorResponse'
-                  - type: object
-                    properties:
-                      error:
-                        type: object
-                        properties:
-                          code:
-                            type: string
-                            enum:
-                              - INVALID_REQUEST
-              examples:
-                badLimit:
-                  summary: Недопустимый limit
-                  value:
-                    error:
-                      code: INVALID_REQUEST
-                      message: limit must be between 1 and 100
+          $ref: '#/components/responses/Catalog400'
         '403':
-          $ref: '#/components/responses/RequestOriginDenied'
+          $ref: '#/components/responses/Catalog403'
         '500':
-          $ref: '#/components/responses/InternalError'
-      parameters:
-        - $ref: '#/components/parameters/JournalScenario'
-        - $ref: '#/components/parameters/NoScenario'
-        - $ref: '#/components/parameters/Unmatched'
-        - $ref: '#/components/parameters/JournalLimit'
-        - $ref: '#/components/parameters/JournalOffset'
+          $ref: '#/components/responses/Catalog500'
     delete:
-      tags:
-        - Journal
       operationId: clearJournalRequests
-      summary: Удалить выбранный сегмент native-журнала
-      description: 'Непустое body и неизвестные query names запрещены; каждый параметр один раз и непустой.
-        Body проверяется раньше query, затем scenario/noScenario, затем unmatched/limit/offset. Разрешены
-        только scenario и noScenario; ровно один способ выбора обязателен. Unmatched/limit/offset запрещены.
-        Удаляются соответствующие уже просмотренные attributed ServeEvent по ID, не filesystem и не mappings.
-        Без фильтра очистить всё нельзя. Успех 204 даже при нуле записей, count нет. Native failure может
-        оставить partial clear без flags; проверить list. Повтор может удалить новые подходящие события,
-        пришедшие между вызовами: exactly-once и транзакционность не обещаются.'
+      tags: [Catalog, Journal]
+      summary: Очистить журнал целиком для всех проектов
+      description: |
+        Запрос без query и тела. Активный сценарий и установленные правила сохраняются.
+        Повторная очистка допустима. После очистки в журнал могут поступить новые события.
       responses:
         '204':
-          $ref: '#/components/responses/NoContent'
+          description: Журнал очищен. Тело ответа отсутствует.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CatalogNoStore'
         '400':
-          description: '400 INVALID_REQUEST: missing/mutually exclusive/invalid filter, unknown query
-            или body.'
+          $ref: '#/components/responses/Catalog400'
+        '403':
+          $ref: '#/components/responses/Catalog403'
+        '500':
+          description: Ошибка очистки журнала или внутренняя ошибка.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CatalogNoStore'
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/ErrorResponse'
+                oneOf:
+                  - $ref: '#/components/schemas/CatalogReadError'
                   - type: object
+                    additionalProperties: false
+                    required: [error]
                     properties:
                       error:
                         type: object
+                        additionalProperties: false
+                        required: [code, message, phase]
                         properties:
-                          code:
-                            type: string
-                            enum:
-                              - INVALID_REQUEST
-              examples:
-                missingFilter:
-                  summary: Фильтр обязателен
-                  value:
-                    error:
-                      code: INVALID_REQUEST
-                      message: scenario or noScenario=true is required for deletion
-        '403':
-          $ref: '#/components/responses/RequestOriginDenied'
-        '500':
-          $ref: '#/components/responses/InternalError'
-      parameters:
-        - $ref: '#/components/parameters/JournalScenario'
-        - $ref: '#/components/parameters/NoScenario'
+                          code: {const: JOURNAL_CLEAR_FAILED}
+                          message: {type: string}
+                          phase: {const: journal}
   /requests/{id}:
+    servers:
+      - url: http://127.0.0.1:18083/__admin/zeta/api
+        description: Catalog dev
+      - url: http://127.0.0.1:18084/__admin/zeta/api
+        description: Catalog demo
     parameters:
       - $ref: '#/components/parameters/RequestOrigin'
       - $ref: '#/components/parameters/FetchSite'
       - $ref: '#/components/parameters/ZetaRequest'
     get:
-      tags:
-        - Journal
       operationId: getJournalRequest
-      summary: Получить детали запроса по journal UUID
-      description: Только чтение; query names запрещены все, непустое body запрещено, validation выполняется
-        до UUID parsing. Detail содержит плоские summary поля и native request/response; mapping.definition
-        — historical native StubMapping, не текущий source text. Mapping.file.available проверяет доступность
-        текущего text file, а не совпадение definitions. После eviction/clear повторный GET может дать 404.
-        При отсутствии file/source attribution поле file опущено; при unmatched mapping опущен. Для unmatched
-        diagnostic response.status может отличаться от top-level status. URL и request headers/body уже санитизированы
-        и могут содержать [REDACTED]; unmatched diagnostic report проверяется эвристически. Это не исходный
-        wire dump. Matched response и mapping.definition не получают общей гарантии маскирования.
+      tags: [Catalog, Journal]
+      summary: Получить подробности события по UUID
+      description: |
+        Запрос без query и тела. Исторический адрес сохраняется даже при недоступности
+        заглушки. Проверка sourceAvailable выполняется только для известного источника.
+        URL, заголовки и тело запроса проходят маскирование. Для unmatched возвращается
+        проверенное объяснение несовпадения. Ответ matched может содержать исходные данные.
+      parameters:
+        - $ref: '#/components/parameters/JournalEventId'
       responses:
         '200':
-          description: Детализация атрибутированной записи.
+          description: Событие с доступными данными запроса и ответа.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CatalogNoStore'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/JournalDetailResponse'
-              examples:
-                detail:
-                  summary: Matched GET /demo с historical mapping
-                  value:
-                    id: 22222222-2222-4222-8222-222222222222
-                    timestamp: '2026-10-25T10:00:00Z'
-                    scenario: demo
-                    noScenario: false
-                    method: GET
-                    url: /demo
-                    status: 200
-                    matched: true
-                    request:
-                      timestamp: '2026-10-25T10:00:00Z'
-                      method: GET
-                      url: /demo
-                      headers: {}
-                      body: ''
-                    response:
-                      status: 200
-                      headers: {}
-                      body: ok
-                    mapping:
-                      id: 11111111-1111-4111-8111-111111111111
-                      definition:
-                        id: 11111111-1111-4111-8111-111111111111
-                        request:
-                          method: GET
-                          url: /demo
-                        response:
-                          status: 200
-                          body: ok
-                        uuid: 11111111-1111-4111-8111-111111111111
-                        persistent: false
-                      file:
-                        path: demo/mappings/example.json
-                        available: true
-                redactedRequest:
-                  summary: Маскирование запроса и unmatched diagnostic report
-                  value:
-                    id: 22222222-2222-4222-8222-222222222222
-                    timestamp: '2026-10-25T10:00:00Z'
-                    scenario: demo
-                    noScenario: false
-                    method: POST
-                    url: /demo?token=%5BREDACTED%5D
-                    status: 404
-                    matched: false
-                    request:
-                      timestamp: '2026-10-25T10:00:00Z'
-                      method: POST
-                      url: /demo?token=%5BREDACTED%5D
-                      headers:
-                        Authorization:
-                          - '[REDACTED]'
-                        Content-Type:
-                          - application/json
-                      body: '{"token":"[REDACTED]","visible":"ok"}'
-                    response:
-                      status: 404
-                      headers:
-                        Content-Type:
-                          - text/plain;charset=utf-8
-                      body: '[REDACTED]'
+              example:
+                id: 22222222-2222-4222-8222-222222222222
+                timestamp: '2026-10-25T10:00:00Z'
+                method: GET
+                url: /demo
+                status: 200
+                matched: true
+                source: {project: demo, scenario: shop, stub: quote}
+                sourceAvailable: false
+                request:
+                  timestamp: '2026-10-25T10:00:00Z'
+                  method: GET
+                  url: /demo
+                  headers: {}
+                  body: ''
+                response:
+                  status: 200
+                  headers: {}
+                  body: ok
+                mapping: {id: 11111111-1111-4111-8111-111111111111}
         '400':
-          $ref: '#/components/responses/InvalidRequest'
-        '404':
-          $ref: '#/components/responses/JournalNotFound'
+          $ref: '#/components/responses/Catalog400'
         '403':
-          $ref: '#/components/responses/RequestOriginDenied'
+          $ref: '#/components/responses/Catalog403'
+        '404':
+          $ref: '#/components/responses/Catalog404'
+          description: Событие не найдено, вытеснено или удалено при очистке.
         '500':
-          $ref: '#/components/responses/InternalError'
-      parameters:
-        - $ref: '#/components/parameters/JournalEventId'
+          $ref: '#/components/responses/Catalog500'
   /scenarios:
     parameters:
       - $ref: '#/components/parameters/RequestOrigin'
@@ -3348,16 +3278,6 @@ components:
       description: Одно непустое не wholly-blank имя без slash/backslash, drive-prefix, ISO controls,
         точки и двух точек. Пробелы в непустом имени не обрезаются. Rename выполняется только в прежнем
         parent; target не должен существовать.
-    JournalScenarioFilter:
-      type: string
-      minLength: 1
-      maxLength: 4096
-      pattern: ^(?!\.{1,2}(?:/|$))(?!.*?/\.{1,2}(?:/|$))[^/\\\u0000]+(?:/[^/\\\u0000]+)*$
-      description: 'Исторический canonical relative scenario path: один раз, непустой, без backslash/NUL,
-        пустых, точечных и parent-сегментов. Существование в workspace не проверяется. Backend считает
-        лимит 4096 в UTF-16 code units (Java String.length); maxLength здесь считает Unicode code points,
-        поэтому для supplementary characters сервер может отвергнуть строку раньше. Это отдельная политика,
-        не WorkspacePath; прочие ISO controls и drive-prefix данным валидатором не запрещены.'
     Uuid:
       type: string
       format: uuid
@@ -3796,94 +3716,50 @@ components:
           type: string
       description: Произвольные native header names → массив string values, включая multiple values. Пустой
         object допустим.
-    JournalSummary:
+    JournalEventFields:
       type: object
+      required: [id, timestamp, method, url, status, matched, source]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
-        timestamp:
-          type: string
-          format: date-time
-          description: LoggedRequest timestamp, Instant.toString в UTC.
-        scenario:
-          type: string
-          description: Историческая beforeMatch атрибуция активного Zeta scenario, не native StubMapping.scenarioName.
-            Опущен при noScenario=true.
-        noScenario:
-          type: boolean
-        method:
-          type: string
-          description: Native HTTP method; DTO не вводит отдельного non-null invariant upstream.
+        timestamp: {type: string, format: date-time}
+        method: {type: string}
         url:
           type: string
-          description: URL запроса после sanitization, обычно относительный path/query. Чувствительные query
-            values, userinfo и fragment заменяются на %5BREDACTED%5D; при ошибке разбора возможен весь [REDACTED].
-            Это не гарантированно исходный URL и не точная инструкция для replay.
+          description: URL после маскирования.
         status:
-          type: integer
-          description: LoggedResponse status; ключ опущен при отсутствии LoggedResponse. Может отличаться
-            от diagnostic response.status detail.
+          type: [integer, 'null']
+          description: Статус ответа WireMock. Пока ответ отсутствует, значение равно null.
         matched:
           type: boolean
-      required:
-        - id
-        - timestamp
-        - noScenario
-        - matched
-      additionalProperties: false
-      description: Null-поля обычного DTO опускаются. Method/url приходят из native Request; для них не придумывается
-        required лишь из Java String.
-      allOf:
-        - if:
-            properties:
-              noScenario:
-                const: true
-            required:
-              - noScenario
-          then:
-            not:
-              required:
-                - scenario
-          else:
-            required:
-              - scenario
+          description: Признак совпадения WireMock, включая совпадения без известного источника.
+        source:
+          description: Исторический адрес заглушки или null при отсутствии атрибуции.
+          oneOf:
+            - $ref: '#/components/schemas/CatalogStubAddress'
+            - type: 'null'
+    JournalSummary:
+      $ref: '#/components/schemas/JournalEventFields'
+      unevaluatedProperties: false
     JournalListResponse:
       type: object
+      additionalProperties: false
+      required: [requests, limit, offset, total, hasMore]
       properties:
         requests:
           type: array
+          maxItems: 100
           items:
             $ref: '#/components/schemas/JournalSummary'
-          maxItems: 100
-        hasMore:
-          type: boolean
+        limit: {type: integer, minimum: 1, maximum: 100}
+        offset: {type: integer, minimum: 0, maximum: 1000000}
         total:
           type: integer
           minimum: 0
-        limit:
-          type: integer
-          minimum: 1
-          maximum: 100
-        offset:
-          type: integer
-          minimum: 0
-          maximum: 1000000
-        scenarios:
-          type: array
-          items:
-            type: string
-          uniqueItems: true
-      required:
-        - requests
-        - hasMore
-        - total
-        - limit
-        - offset
-        - scenarios
-      additionalProperties: false
-      description: Total — selected count после filters, до pagination; hasMore=offset+page.size<total.
-        Scenarios — sorted distinct имена всего атрибутированного журнала, независимо от filters/page,
-        не список workspace. Offset за концом даёт пустую страницу.
+          description: Число событий после фильтрации до применения offset и limit.
+        hasMore:
+          type: boolean
+          description: true, если сумма offset и размера полученной страницы меньше total.
     JournalRequestDetails:
       type: object
       properties:
@@ -3910,15 +3786,14 @@ components:
             или превышении лимитов возвращается [REDACTED]. Лимит исходного и результирующего тела 1 МиБ;
             есть ограничения сложности JSON/XML. Пустая строка отличается от отсутствия; null body опускается.
             Форматирование может измениться, replay исходного запроса не гарантируется.
-      required:
-        - timestamp
-        - headers
+      required: [timestamp, method, url, headers]
       additionalProperties: false
     JournalResponseDetails:
       type: object
       properties:
         status:
           type: integer
+          description: Для unmatched статус диагностики может отличаться от статуса события.
         headers:
           $ref: '#/components/schemas/Headers'
         body:
@@ -3938,114 +3813,33 @@ components:
       additionalProperties: false
       description: Объект всегда есть и может быть пустым. Nullable native значения опускаются. Для unmatched
         используются diagnostic status, фиксированные text/plain;charset=utf-8 headers и проверенное/замаскированное
-        body. Matched response headers/body и mapping.definition не получают общую гарантию маскирования.
+        body. Для matched заголовки и тело ответа возвращаются без дополнительного маскирования.
         Тело возвращается строкой.
-    NativeStubMapping:
-      type: object
-      additionalProperties: true
-      description: Открытый native StubMapping JSON WireMock 3.13.2. Полная native модель намеренно не копируется
-        вручную. Defaults, id/uuid aliases, matchers и response definitions сериализует WireMock; это не исходный
-        source-file text и не упрощённый Zeta mapping. Historical mapping.definition возвращается как
-        native StubMapping и не проходит общую sanitization request data; не считать этот объект гарантированно
-        очищенным от секретов.
-    JournalMappingFile:
-      type: object
-      properties:
-        path:
-          type: string
-          description: Исторический атрибутированный sourcePath.
-        available:
-          type: boolean
-          description: Текущий text file доступен через readScenarioFile. Не доказывает совпадение с historical
-            definition или валидность JSON. WorkspaceException даёт false.
-      required:
-        - path
-        - available
-      additionalProperties: false
-    JournalMappingDetails:
-      type: object
-      properties:
-        id:
-          $ref: '#/components/schemas/Uuid'
-        definition:
-          $ref: '#/components/schemas/NativeStubMapping'
-        file:
-          $ref: '#/components/schemas/JournalMappingFile'
-      required:
-        - id
-        - definition
-      additionalProperties: false
-      description: File опущен без ZETA_SOURCE, например при revision mismatch/чужом native mapping.
-        Имя фактического JSON-поля — definition; поля nativeStubMapping нет.
     JournalDetailResponse:
+      $ref: '#/components/schemas/JournalEventFields'
       type: object
+      unevaluatedProperties: false
+      required: [sourceAvailable, request, response, mapping]
       properties:
-        id:
-          $ref: '#/components/schemas/Uuid'
-        timestamp:
-          type: string
-          format: date-time
-          description: LoggedRequest timestamp, Instant.toString в UTC.
-        scenario:
-          type: string
-          description: Историческая beforeMatch атрибуция активного Zeta scenario, не native StubMapping.scenarioName.
-            Опущен при noScenario=true.
-        noScenario:
+        sourceAvailable:
           type: boolean
-        method:
-          type: string
-          description: Native HTTP method; DTO не вводит отдельного non-null invariant upstream.
-        url:
-          type: string
-          description: URL запроса после sanitization, обычно относительный path/query. Чувствительные query
-            values, userinfo и fragment заменяются на %5BREDACTED%5D; при ошибке разбора возможен весь [REDACTED].
-            Это не гарантированно исходный URL и не точная инструкция для replay.
-        status:
-          type: integer
-          description: LoggedResponse status; ключ опущен при отсутствии LoggedResponse. Может отличаться
-            от diagnostic response.status detail.
-        matched:
-          type: boolean
+          description: |
+            true, если по историческому адресу сейчас читается mapping. Имя могло
+            использоваться повторно. При неизвестном источнике возвращается false.
         request:
           $ref: '#/components/schemas/JournalRequestDetails'
         response:
           $ref: '#/components/schemas/JournalResponseDetails'
         mapping:
-          $ref: '#/components/schemas/JournalMappingDetails'
-      required:
-        - id
-        - timestamp
-        - noScenario
-        - matched
-        - request
-        - response
-      additionalProperties: false
-      description: Summary поля плоские на верхнем уровне. Historical native definition может отличаться от
-        нынешнего source-файла. Mapping опущен при unmatched/null StubMapping.
-      allOf:
-        - if:
-            properties:
-              noScenario:
-                const: true
-            required:
-              - noScenario
-          then:
-            not:
-              required:
-                - scenario
-          else:
-            required:
-              - scenario
-        - if:
-            properties:
-              matched:
-                const: false
-            required:
-              - matched
-          then:
-            not:
-              required:
-                - mapping
+          description: Только UUID правила WireMock на момент совпадения или null.
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [id]
+              properties:
+                id:
+                  $ref: '#/components/schemas/Uuid'
+            - type: 'null'
     ResponseDirectoryNode:
       type: object
       properties:
@@ -4175,41 +3969,6 @@ components:
       required: true
       schema:
         $ref: '#/components/schemas/Uuid'
-    JournalScenario:
-      name: scenario
-      in: query
-      description: Один непустой исторический scenario path. Взаимоисключается с noScenario=true. Наличие
-        в filesystem не требуется. Для DELETE один из способов фильтрации обязателен.
-      required: false
-      schema:
-        $ref: '#/components/schemas/JournalScenarioFilter'
-      style: form
-      explode: true
-      allowEmptyValue: false
-    NoScenario:
-      name: noScenario
-      in: query
-      description: 'Допускается только literal true. False: 400 Use noScenario=true or omit it. Отсутствие
-        не равно допустимому значению false; вместе с scenario запрещён.'
-      required: false
-      schema:
-        type: boolean
-        enum:
-          - true
-      style: form
-      explode: true
-      allowEmptyValue: false
-    Unmatched:
-      name: unmatched
-      in: query
-      description: Literal true/false, case-sensitive. True — только unmatched; false либо отсутствие
-        — все, а не только matched. Повторы и пустое значение запрещены.
-      required: false
-      schema:
-        type: boolean
-      style: form
-      explode: true
-      allowEmptyValue: false
     JournalLimit:
       name: limit
       in: query
@@ -4660,30 +4419,6 @@ components:
                         enum:
                           - IO_ERROR
                           - INTERNAL_ERROR
-    JournalNotFound:
-      description: '404 NOT_FOUND: Request no longer exists in the journal. UUID отсутствует/evicted либо
-        событие не имеет Zeta attribution.'
-      content:
-        application/json:
-          schema:
-            allOf:
-              - $ref: '#/components/schemas/ErrorResponse'
-              - type: object
-                properties:
-                  error:
-                    type: object
-                    properties:
-                      code:
-                        type: string
-                        enum:
-                          - NOT_FOUND
-          examples:
-            evicted:
-              summary: Запись больше недоступна
-              value:
-                error:
-                  code: NOT_FOUND
-                  message: Request no longer exists in the journal
     NoContent:
       description: '204: операция завершена; тело отсутствует, JSON null/object и removed count не возвращаются.'
     RequestOriginDenied:

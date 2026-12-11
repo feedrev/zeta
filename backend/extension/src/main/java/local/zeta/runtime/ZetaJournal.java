@@ -104,23 +104,27 @@ public final class ZetaJournal {
         List<String> scenarios = all.stream().map(ZetaJournal::scenario).filter(Objects::nonNull)
                 .distinct().sorted().collect(Collectors.toList());
         List<ServeEvent> selected = all.stream().filter(event -> accepts(event, filter)).collect(Collectors.toList());
-        Map<String, Object> result = new LinkedHashMap<>(page(selected, Boolean.TRUE.equals(unmatched), limit, offset,
-                this::summary));
+        JournalMatch match = JournalMatch.fromUnmatchedOnly(Boolean.TRUE.equals(unmatched));
+        Map<String, Object> result = new LinkedHashMap<>(page(selected, match, limit, offset, this::summary));
         result.put("scenarios", scenarios);
         return Map.copyOf(result);
     }
 
     public Map<String, Object> listCatalog(Admin admin, boolean unmatchedOnly, int limit, int offset) {
-        if (limit < 1 || limit > 100) throw new InvalidJournalInputException("limit must be between 1 and 100");
-        if (offset < 0 || offset > 1000000) throw new InvalidJournalInputException("offset must be between 0 and 1000000");
-        return page(events(admin), unmatchedOnly, limit, offset, this::catalogSummary);
+        return listCatalog(admin, JournalMatch.fromUnmatchedOnly(unmatchedOnly), limit, offset);
     }
 
-    private static Map<String, Object> page(List<ServeEvent> events, boolean unmatchedOnly, int limit, int offset,
+    public Map<String, Object> listCatalog(Admin admin, JournalMatch match, int limit, int offset) {
+        Objects.requireNonNull(match, "match");
+        if (limit < 1 || limit > 100) throw new InvalidJournalInputException("limit must be between 1 and 100");
+        if (offset < 0 || offset > 1000000) throw new InvalidJournalInputException("offset must be between 0 and 1000000");
+        return page(events(admin), match, limit, offset, this::catalogSummary);
+    }
+
+    private static Map<String, Object> page(List<ServeEvent> events, JournalMatch match, int limit, int offset,
                                             Function<ServeEvent, Map<String, Object>> summarize) {
-        List<ServeEvent> selected = unmatchedOnly
-                ? events.stream().filter(event -> !event.getWasMatched()).collect(Collectors.toList())
-                : events;
+        List<ServeEvent> selected = match == JournalMatch.ALL ? events
+                : events.stream().filter(event -> match.accepts(event.getWasMatched())).collect(Collectors.toList());
         List<Map<String, Object>> page = selected.stream().skip(offset).limit(limit)
                 .map(summarize).collect(Collectors.toList());
         return Map.of("requests", page, "hasMore", (long) offset + page.size() < selected.size(),

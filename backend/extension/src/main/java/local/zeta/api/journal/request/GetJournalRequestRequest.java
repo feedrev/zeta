@@ -16,13 +16,17 @@ public final class GetJournalRequestRequest {
 
     public static GetJournalRequestRequest from(Request request, PathParams params) {
         JournalRequestValidation.validate(request, Set.of());
-        String id = params.get("id");
-        UUID uuid;
+        return new GetJournalRequestRequest(parseId(params.get("id")));
+    }
+
+    public static UUID parseId(String id) {
         try {
-            uuid = UUID.fromString(id);
+            UUID uuid = UUID.fromString(id);
             if (!uuid.toString().equalsIgnoreCase(id)) throw new IllegalArgumentException();
-        } catch (RuntimeException error) { throw new InvalidJournalInputException("Invalid request UUID"); }
-        return new GetJournalRequestRequest(uuid);
+            return uuid;
+        } catch (RuntimeException error) {
+            throw new InvalidJournalInputException("Invalid request UUID");
+        }
     }
 
     public UUID getId() {

@@ -2,6 +2,7 @@ package local.zeta.wiremock;
 
 import local.zeta.api.ZetaApi;
 import local.zeta.api.catalog.CatalogDocumentRoutes;
+import local.zeta.api.catalog.CatalogJournalRoutes;
 import local.zeta.api.catalog.CatalogReadRoutes;
 import local.zeta.api.catalog.CatalogRuntimeRoutes;
 import local.zeta.api.catalog.CatalogStructureRoutes;
@@ -10,6 +11,7 @@ import local.zeta.catalog.ScenarioAddress;
 import local.zeta.catalog.StubAddress;
 import local.zeta.ui.ZetaUiRoutes;
 import local.zeta.runtime.CatalogStructure;
+import local.zeta.runtime.JournalMatch;
 import local.zeta.runtime.ZetaJournal;
 import local.zeta.runtime.ZetaService;
 import local.zeta.wiremock.mapping.WireMockMappingAdapter;
@@ -84,10 +86,14 @@ public final class ZetaExtension implements AdminApiExtension, ServeEventListene
         return service.state();
     }
 
-    /** Each summary includes the historical StubAddress in source when it could be established. */
     public Map<String, Object> listJournal(boolean unmatchedOnly, int limit, int offset) {
+        return listJournal(JournalMatch.fromUnmatchedOnly(unmatchedOnly), limit, offset);
+    }
+
+    /** Each summary includes the historical StubAddress in source when it could be established. */
+    public Map<String, Object> listJournal(JournalMatch match, int limit, int offset) {
         requireCatalog();
-        return journal.listCatalog(admin, unmatchedOnly, limit, offset);
+        return journal.listCatalog(admin, match, limit, offset);
     }
 
     /** Includes the historical source and whether that address is currently accessible. */
@@ -141,6 +147,7 @@ public final class ZetaExtension implements AdminApiExtension, ServeEventListene
             new CatalogStructureRoutes(catalogStructure()).register(router);
             new CatalogDocumentRoutes(catalog, this).register(router);
             new CatalogRuntimeRoutes(this).register(router);
+            new CatalogJournalRoutes(this).register(router);
         } else {
             api.contributeAdminApiRoutes(router);
             uiRoutes.register(router);

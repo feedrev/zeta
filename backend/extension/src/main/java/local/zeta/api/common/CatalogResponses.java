@@ -3,6 +3,7 @@ package local.zeta.api.common;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.tomakehurst.wiremock.http.ResponseDefinition;
+import local.zeta.runtime.InvalidJournalInputException;
 import local.zeta.runtime.ScenarioException;
 import local.zeta.runtime.ScenarioFailurePhase;
 import local.zeta.wiremock.mapping.MappingException;
@@ -51,6 +52,21 @@ public final class CatalogResponses {
 
     public static ResponseDefinition requestFailure(InvalidRequestException failure) {
         return error(new CatalogError(failure.getStatus(), failure.getCode(), failure.getMessage()));
+    }
+
+    public static ResponseDefinition requestFailure(InvalidJournalInputException failure) {
+        return error(new CatalogError(400, "INVALID_REQUEST", failure.getMessage()));
+    }
+
+    public static ResponseDefinition journalNotFound() {
+        return error(new CatalogError(404, "NOT_FOUND", "Request no longer exists in the journal."));
+    }
+
+    public static ResponseDefinition journalClearFailure(RuntimeException failure) {
+        logFailure(failure);
+        CatalogError error = new CatalogError(500, "JOURNAL_CLEAR_FAILED", "Unable to clear the request journal.");
+        error.json().put("phase", "journal");
+        return error(error);
     }
 
     public static ResponseDefinition workspaceFailure(WorkspaceException failure) {
