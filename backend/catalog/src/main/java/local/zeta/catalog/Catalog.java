@@ -34,6 +34,7 @@ public final class Catalog {
     private final ScenarioTree scenarios;
     private final StubWorkspace stubs;
     private final StubStructure stubStructure;
+    private final int maxFileBytes;
     private final ScenarioBundleReader bundleReader;
 
     public static Catalog fromEnvironment(Map<String, String> environment) {
@@ -49,7 +50,7 @@ public final class Catalog {
     }
 
     private Catalog(Path root, Map<String, String> environment) {
-        int maxFileBytes = WorkspaceEnvironment.maxFileBytes(environment);
+        this.maxFileBytes = WorkspaceEnvironment.maxFileBytes(environment);
         if (maxFileBytes < 1 || maxFileBytes == Integer.MAX_VALUE) {
             throw new IllegalArgumentException("File size limit must be between 1 and 2147483646 bytes");
         }
@@ -71,6 +72,10 @@ public final class Catalog {
     }
 
     /** Root used by readers of the persistent response files. */
+    public int maxFileBytes() {
+        return maxFileBytes;
+    }
+
     public Path responseRoot() {
         return paths.responseRoot();
     }

@@ -1,0 +1,72 @@
+package local.zeta.api.common;
+
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.github.tomakehurst.wiremock.http.ResponseDefinition;
+import local.zeta.runtime.ScenarioException;
+import local.zeta.runtime.ScenarioFailurePhase;
+import local.zeta.wiremock.mapping.MappingException;
+import local.zeta.workspace.WorkspaceException;
+
+import java.util.Map;
+
+public final class CatalogResponses {
+    private CatalogResponses() {}
+
+    public static ResponseDefinition json(ObjectNode body, int status) {
+        return ApiResponses.jsonResponseBuilder(body.toString(), status)
+                .withHeader("Cache-Control", "no-store")
+                .build();
+    }
+
+    public static ResponseDefinition runtimeState(Map<String, Object> state, boolean includeMappings) {
+        ObjectNode response = JsonNodeFactory.instance.objectNode();
+        response.set("state", CatalogResultJson.state(state, includeMappings));
+        return json(response, 200);
+    }
+
+    public static ResponseDefinition fileOperation(Map<String, Object> result, int status, boolean deletion) {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> state = (Map<String, Object>) result.get("state");
+        return json(CatalogResultJson.operation(result, state, deletion), status);
+    }
+
+    public static ResponseDefinition operationFailure(ScenarioException failure) {
+        return operationFailure(failure, 200, false);
+    }
+
+    public static ResponseDefinition operationFailure(ScenarioException failure, int successStatus, boolean deletion) {
+        Map<String, Object> result = failure.getFileResult();
+        ObjectNode response = CatalogResultJson.operation(result, failure.getState(), deletion);
+        boolean confirmed = Boolean.TRUE.equals(result.get("saved")) || Boolean.TRUE.equals(result.get("changed"));
+        if (confirmed && failure.getPhase() == ScenarioFailurePhase.FILE
+                && result.get("fileWarning") == failure.getCause() && failure.getCause() != null) {
+            return json(response, successStatus);
+        }
+        CatalogError error = CatalogError.scenario(failure, result, confirmed);
+        response.set("error", error.json());
+        return json(response, error.status());
+    }
+
+    public static ResponseDefinition requestFailure(InvalidRequestException failure) {
+        return error(new CatalogError(failure.getStatus(), failure.getCode(), failure.getMessage()));
+    }
+
+    public static ResponseDefinition workspaceFailure(WorkspaceException failure) {
+        return error(CatalogError.workspace(failure, false));
+    }
+
+    public static ResponseDefinition mappingFailure(MappingException failure) {
+        return error(CatalogError.mapping(failure));
+    }
+
+    public static ResponseDefinition internalFailure() {
+        return error(new CatalogError(500, "INTERNAL_ERROR", "Unable to process the Catalog request."));
+    }
+
+    private static ResponseDefinition error(CatalogError error) {
+        ObjectNode response = JsonNodeFactory.instance.objectNode();
+        response.set("error", error.json());
+        return json(response, error.status());
+    }
+}

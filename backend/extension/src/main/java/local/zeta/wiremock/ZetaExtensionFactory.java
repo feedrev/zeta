@@ -25,9 +25,10 @@ public final class ZetaExtensionFactory implements ExtensionFactory {
         Objects.requireNonNull(catalog, "catalog");
         Objects.requireNonNull(onCreated, "onCreated");
         return services -> {
+            ZetaRequestGuard guard = new ZetaRequestGuard(System.getenv("ZETA_ALLOWED_ORIGINS"));
             ZetaExtension extension = ZetaExtension.forCatalog(catalog, services.getAdmin());
             onCreated.accept(extension);
-            return List.of(extension);
+            return List.of(extension, guard);
         };
     }
 

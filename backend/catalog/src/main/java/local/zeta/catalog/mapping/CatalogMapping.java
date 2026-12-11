@@ -1,5 +1,6 @@
 package local.zeta.catalog.mapping;
 
+import com.fasterxml.jackson.core.JsonLocation;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.StreamReadFeature;
 import com.fasterxml.jackson.core.json.JsonReadFeature;
@@ -8,8 +9,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.cfg.JsonNodeFeature;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import local.zeta.workspace.WorkspaceErrorCode;
-import local.zeta.workspace.WorkspaceException;
 
 import java.util.Objects;
 import java.util.UUID;
@@ -77,7 +76,12 @@ public final class CatalogMapping {
             // Validate the JSON after a UTF-8 BOM without changing the saved text.
             mapping = JSON.readTree(text.startsWith("\uFEFF") ? text.substring(1) : text);
         } catch (JsonProcessingException failure) {
-            throw invalidMapping("Expected one syntactically valid JSON object");
+            String message = "Expected one syntactically valid JSON object";
+            JsonLocation location = failure.getLocation();
+            String diagnostic = location != null && location.getLineNr() > 0 && location.getColumnNr() > 0
+                    ? message + " at line " + location.getLineNr() + ", column " + location.getColumnNr()
+                    : message;
+            throw new CatalogMappingException(message, diagnostic, failure);
         }
         if (mapping == null || !mapping.isObject()) {
             throw invalidMapping("Expected one JSON object");
@@ -89,12 +93,13 @@ public final class CatalogMapping {
         }
         JsonNode bodyFileName = response.path("bodyFileName");
         if (!bodyFileName.isTextual() || !expectedBodyFileName.equals(bodyFileName.textValue())) {
-            throw invalidMapping("response.bodyFileName must be " + expectedBodyFileName);
+            throw new CatalogMappingException("response.bodyFileName must be " + expectedBodyFileName,
+                    "response.bodyFileName must identify the stub's own response body", null);
         }
         return (ObjectNode) mapping;
     }
 
-    private static WorkspaceException invalidMapping(String message) {
-        return new WorkspaceException(WorkspaceErrorCode.INVALID_MAPPING, message);
+    private static CatalogMappingException invalidMapping(String message) {
+        return new CatalogMappingException(message, message, null);
     }
 }

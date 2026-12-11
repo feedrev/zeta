@@ -20,11 +20,14 @@ public final class ApiResponses {
     }
 
     static ResponseDefinition jsonResponse(String json, int status) {
+        return jsonResponseBuilder(json, status).build();
+    }
+
+    static ResponseDefinitionBuilder jsonResponseBuilder(String json, int status) {
         return new ResponseDefinitionBuilder()
                 .withStatus(status)
                 .withHeader("Content-Type", "application/json")
-                .withBody(json)
-                .build();
+                .withBody(json);
     }
 
     /**

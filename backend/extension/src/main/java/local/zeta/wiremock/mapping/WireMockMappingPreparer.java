@@ -1,6 +1,8 @@
 package local.zeta.wiremock.mapping;
 
+import com.github.tomakehurst.wiremock.common.Errors;
 import com.github.tomakehurst.wiremock.common.Json;
+import com.github.tomakehurst.wiremock.common.JsonException;
 import com.github.tomakehurst.wiremock.stubbing.StubMapping;
 import local.zeta.catalog.ScenarioAddress;
 import local.zeta.catalog.ScenarioBundle;
@@ -40,7 +42,8 @@ public final class WireMockMappingPreparer {
         try {
             executableJson = CatalogMapping.transfer(content, bodyFileName, wireMockKey, false);
         } catch (WorkspaceException failure) {
-            throw new MappingException(source, address, "Invalid stored mapping: " + failure.getMessage(), failure);
+            throw new MappingException(source, address, "Invalid stored mapping: " + failure.getMessage(), failure,
+                    "The stored mapping does not meet the Catalog mapping rules.");
         }
         return prepareMapping(source, executableJson, address);
     }
@@ -62,7 +65,7 @@ public final class WireMockMappingPreparer {
         String previous = ids.putIfAbsent(id, rule.getSourcePath());
         if (previous != null) {
             throw new MappingException(rule.getSourcePath(), address, "Duplicate effective UUID " + id
-                    + " (also in " + previous + ")", null);
+                    + " (also in " + previous + ")", null, "Another mapping in the scenario uses this UUID.");
         }
     }
 
@@ -82,7 +85,9 @@ public final class WireMockMappingPreparer {
             if (definition.containsKey("id") && definition.containsKey("uuid")
                     && !Objects.equals(Json.read(Json.write(definition.get("id")), UUID.class),
                             Json.read(Json.write(definition.get("uuid")), UUID.class))) {
-                throw new IllegalArgumentException("Conflicting id and uuid aliases");
+                throw new MappingException(sourcePath, address, "Invalid WireMock mapping: Conflicting id and uuid aliases",
+                        new IllegalArgumentException("Conflicting id and uuid aliases"),
+                        "Mapping id and uuid must identify the same rule.");
             }
             mapping = StubMapping.buildFrom(json);
             declaredId = definition.get("id") != null || definition.get("uuid") != null ? mapping.getId() : null;
@@ -91,10 +96,28 @@ public final class WireMockMappingPreparer {
             // same native UUID allocation as WireMockApp.addStubMapping, without calling Admin.
             if (mapping.getId() == null) mapping.setId(new StubMapping().getId());
             mapping.setPersistent(false);
+        } catch (MappingException failure) {
+            throw failure;
         } catch (RuntimeException failure) {
-            throw new MappingException(sourcePath, address, "Invalid WireMock mapping: " + failure.getMessage(), failure);
+            throw new MappingException(sourcePath, address, "Invalid WireMock mapping: " + failure.getMessage(),
+                    failure, nativeDiagnostic(failure));
         }
         return new PreparedMapping(sourcePath, mapping, declaredId);
+    }
+
+    private static String nativeDiagnostic(RuntimeException failure) {
+        if (failure instanceof JsonException) {
+            Errors.Error.Source source = ((JsonException) failure).getErrors().first().getSource();
+            String pointer = source == null ? null : source.getPointer();
+            if (pointer != null) {
+                for (String field : List.of("request", "response", "id", "uuid")) {
+                    if (pointer.equals("/" + field) || pointer.startsWith("/" + field + "/")) {
+                        return "WireMock rejected the mapping field " + field + ". Check its value and type.";
+                    }
+                }
+            }
+        }
+        return "WireMock rejected the mapping definition. Check the request and response fields and value types.";
     }
 
     private static Map<?, ?> readLegacyDefinition(String json) {
