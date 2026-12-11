@@ -145,11 +145,11 @@ final class StubWorkspace {
     }
 
     byte[] readBodyFile(Path file) throws IOException {
-        return readBodyFile(file, null);
+        return WorkspaceReader.readFileBytes(file, maxFileBytes);
     }
 
-    byte[] readBodyFile(Path file, ScenarioMappingBudget budget) throws IOException {
-        return WorkspaceReader.readFileBytes(file, maxFileBytes, budget);
+    void checkBodySize(StubAddress stub, ScenarioMappingBudget budget) throws IOException {
+        WorkspaceReader.checkReadableFileSize(paths.responseFile(stub), maxFileBytes, budget);
     }
 
     String readMappingFile(Path file) throws IOException {

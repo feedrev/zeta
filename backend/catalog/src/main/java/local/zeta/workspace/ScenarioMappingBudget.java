@@ -32,7 +32,7 @@ public final class ScenarioMappingBudget {
         }
     }
 
-    void consume(int bytes) {
+    void consume(long bytes) {
         checkSize(bytes);
         remainingBytes -= bytes;
     }

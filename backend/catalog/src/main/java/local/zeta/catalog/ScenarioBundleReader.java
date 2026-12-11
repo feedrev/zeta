@@ -46,8 +46,9 @@ final class ScenarioBundleReader {
         for (String path : inventory.stubs()) {
             StubAddress stub = new StubAddress(address, path);
             String mapping = workspace.readStoredMapping(stub, mappingBudget);
-            byte[] body = workspace.readBodyFile(paths.responseFile(stub), bodyBudget);
-            stubs.add(new ScenarioBundle.Stub(stub, mapping, CatalogPaths.bodyFileName(stub), body));
+            workspace.checkBodySize(stub, bodyBudget);
+            stubs.add(new ScenarioBundle.Stub(stub, mapping, CatalogPaths.bodyFileName(stub),
+                    paths.wireMockKey(stub)));
         }
         return new ScenarioBundle(address, stubs);
     }

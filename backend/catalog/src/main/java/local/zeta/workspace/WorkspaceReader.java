@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.Channels;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
@@ -54,13 +55,31 @@ public class WorkspaceReader {
             Path name = file.getFileName();
             SecureFileAccess.requireRegularFile(directory, name);
             long size = SecureFileAccess.readAttributes(directory, name).size();
-            if (size > maxFileBytes) throw tooLarge();
+            checkFileSize(size, maxFileBytes);
             if (budget != null) budget.checkSize(size);
             try (InputStream input = Channels.newInputStream(directory.newByteChannel(name,
                     Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)))) {
                 return readBytes(input, maxFileBytes, budget);
             }
         }
+    }
+
+    public static void checkReadableFileSize(Path file, int maxFileBytes, ScenarioMappingBudget budget)
+            throws IOException {
+        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(file.getParent())) {
+            Path name = file.getFileName();
+            SecureFileAccess.requireRegularFile(directory, name);
+            try (SeekableByteChannel channel = directory.newByteChannel(name,
+                    Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS))) {
+                long size = channel.size();
+                checkFileSize(size, maxFileBytes);
+                budget.consume(size);
+            }
+        }
+    }
+
+    private static void checkFileSize(long size, int maxFileBytes) {
+        if (size > maxFileBytes) throw tooLarge();
     }
 
     public static WorkspaceException tooLarge() {
@@ -79,7 +98,7 @@ public class WorkspaceReader {
         // Read at most the remaining allowance plus one byte, even if the file grows.
         int limit = budget == null ? maxFileBytes : (int) Math.min(maxFileBytes, budget.remainingBytes());
         byte[] bytes = input.readNBytes(limit + 1);
-        if (bytes.length > maxFileBytes) throw tooLarge();
+        checkFileSize(bytes.length, maxFileBytes);
         if (budget != null) budget.consume(bytes.length);
         return bytes;
     }
