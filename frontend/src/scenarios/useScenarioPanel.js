@@ -18,6 +18,15 @@ export default function useScenarioPanel(project) {
 
   return {
     ...(projects.get(project) ?? initial),
+    moveProject: (source, destination) => setProjects(previous => {
+      const next = new Map(previous);
+      next.delete(source);
+      if (destination) {
+        next.delete(destination);
+        if (previous.has(source)) next.set(destination, previous.get(source));
+      }
+      return next;
+    }),
     toggleScenario: scenario => update(panel => ({
       ...panel, selected: scenario, expanded: toggled(panel.expanded, scenario),
     })),

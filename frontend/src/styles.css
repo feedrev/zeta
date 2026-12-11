@@ -48,6 +48,19 @@ button:focus-visible, select:focus-visible {
 }
 .brand { font-size: 15px; font-weight: 600; flex-shrink: 0; }
 .project-picker { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.project-actions { display: flex; gap: 2px; margin-left: -8px; }
+.project-message {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 12px;
+  background: var(--panel-bg);
+  border-bottom: 1px solid var(--border-color);
+  color: #e5b567;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
 .project-label { color: var(--text-secondary); font-size: 12px; }
 .project-picker select {
   width: 144px;

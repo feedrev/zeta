@@ -1,4 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import useScenarioPanel from './scenarios/useScenarioPanel.js';
+import useCatalogTrees from './scenarios/useCatalogTrees.js';
+import useProjectActions from './useProjectActions.js';
 import TopBar from './TopBar.jsx';
 import Workspace from './Workspace.jsx';
 import { listProjects } from './api/catalog.js';
@@ -22,11 +25,12 @@ function useInitialLoad(load) {
     return () => controller.abort();
   }, [load, attempt]);
 
-  const retry = () => {
-    setResult({ status: 'loading' });
+  const refresh = data => {
+    setResult({ status: 'loading', data });
     setAttempt(current => current + 1);
   };
-  return { ...result, retry };
+  const replace = data => setResult({ status: 'ready', data });
+  return { ...result, retry: () => refresh(), refresh, replace };
 }
 
 export default function App() {
@@ -34,10 +38,35 @@ export default function App() {
   const runtime = useInitialLoad(readRuntime);
   const [project, setProject] = useState('');
 
+  const leftScenario = useScenarioPanel(project);
+  const rightScenario = useScenarioPanel(project);
+  const trees = useCatalogTrees(project);
+
+  function changeAddress(destination) {
+    leftScenario.moveProject(project, destination);
+    rightScenario.moveProject(project, destination);
+    setProject(destination);
+  }
+
+  const actions = useProjectActions({ project, projects, runtime, setProject, changeAddress, trees });
+
+  useEffect(() => {
+    if (project && projects.data && !projects.data.projects.some(item => item.project === project)) {
+      setProject('');
+    }
+  }, [project, projects.data]);
+
   return (
     <div className="app">
-      <TopBar projects={projects} project={project} onProjectChange={setProject} runtime={runtime} />
-      <Workspace project={project} activeScenario={runtime.data?.activeScenario} />
+      <TopBar projects={projects} project={project} onProjectChange={setProject} runtime={runtime} actions={actions} />
+      {actions.message && (
+        <div className="project-message" role="alert">
+          <span>{actions.message}</span>
+          <button type="button" className="compact-button" onClick={actions.dismiss}>Закрыть</button>
+        </div>
+      )}
+      <Workspace project={project} activeScenario={runtime.data?.activeScenario}
+        trees={trees} leftScenario={leftScenario} rightScenario={rightScenario} />
     </div>
   );
 }

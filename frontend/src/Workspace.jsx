@@ -3,8 +3,6 @@ import { Cell, Grid, Gridline } from 'react-resizable-panels';
 import NavigationRail from './NavigationRail.jsx';
 import WorkPanel from './WorkPanel.jsx';
 import ScenarioSection from './scenarios/ScenarioSection.jsx';
-import useScenarioPanel from './scenarios/useScenarioPanel.js';
-import useCatalogTrees from './scenarios/useCatalogTrees.js';
 
 const columns = [
   { id: 'left', defaultSize: '50%', minSize: '20%' },
@@ -12,10 +10,7 @@ const columns = [
 ];
 const rows = [{ id: 'workspace' }];
 
-export default function Workspace({ project, activeScenario }) {
-  const trees = useCatalogTrees(project);
-  const leftScenario = useScenarioPanel(project);
-  const rightScenario = useScenarioPanel(project);
+export default function Workspace({ project, activeScenario, trees, leftScenario, rightScenario }) {
   const [panels, setPanels] = useState({
     left: { sectionId: 'scenarios', visible: true },
     right: { sectionId: 'journal', visible: true },

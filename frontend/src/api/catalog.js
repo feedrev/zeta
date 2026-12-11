@@ -12,6 +12,14 @@ export function createProject(project) {
   return requestJson('/projects', { method: 'POST', body: { project }, expectedStatus: 201 });
 }
 
+export function renameProject(project, newName) {
+  return requestJson('/projects', { method: 'PATCH', body: { source: { project }, newName } });
+}
+
+export function deleteProject(project) {
+  return requestJson('/projects', { method: 'DELETE', query: { project } });
+}
+
 export async function readScenarioTree(project, signal) {
   const { root, nodes } = await requestJson('/scenarios/tree', { query: { project }, signal });
   if (root?.project !== project || root.scenarioGroup !== '' || !Array.isArray(nodes)) {
