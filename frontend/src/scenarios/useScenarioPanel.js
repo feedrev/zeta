@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { confirmSave, isDirty, saveSnapshot } from './mappingSave.js';
+import { confirmSave, isDirty, saveSnapshot } from './documentSave.js';
 import readStubDocument from './readStubDocument.js';
 
 const initial = {
@@ -78,7 +78,7 @@ export default function useScenarioPanel(project, runtime) {
   }
 
   async function saveDocument(tab, snapshot) {
-    if (tab.kind !== 'mapping' || tab.status !== 'ready' || tab.saving) return;
+    if (tab.format === 'BINARY' || tab.status !== 'ready' || tab.saving) return;
     if (snapshot === tab.saved && !tab.outcomeUnknown) return;
     if (!confirmSave(tab)) return;
     updateTab(tab, { saving: true, saveMessage: '' });
@@ -89,7 +89,7 @@ export default function useScenarioPanel(project, runtime) {
   function closeDocument(id) {
     const tab = current.tabs.find(item => item.id === id);
     if (tab.saving) {
-      window.alert('Дождитесь завершения сохранения mapping.');
+      window.alert('Дождитесь завершения сохранения документа.');
       return;
     }
     if (isDirty(tab) && !window.confirm('Закрыть «' + tab.address.stub + '»? Несохранённые изменения будут потеряны.')) return;

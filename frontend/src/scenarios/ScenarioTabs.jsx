@@ -1,5 +1,5 @@
 import React from 'react';
-import { isDirty } from './mappingSave.js';
+import { isDirty } from './documentSave.js';
 import DocumentTabs from '../components/DocumentTabs.jsx';
 
 export default function ScenarioTabs({ panel, editorId, kind }) {

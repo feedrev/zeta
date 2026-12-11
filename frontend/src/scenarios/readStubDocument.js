@@ -1,10 +1,21 @@
 import { readBody, readMapping } from '../api/catalog.js';
 
+function textContent(source, format) {
+  const hasBom = source.startsWith('\uFEFF');
+  const separators = source.match(/\r\n|\r|\n/g) ?? [];
+  // CodeMirror exposes LF through doc.toString(). Compare drafts in that same form.
+  const text = (hasBom ? source.slice(1) : source).replace(/\r\n?/g, '\n');
+  return {
+    format, text, saved: text, hasBom,
+    lineSeparator: separators[0] ?? '\n', mixedLineEndings: new Set(separators).size > 1,
+  };
+}
+
 function bodyContent(bytes) {
   const binary = { format: 'BINARY', bytes };
   let text;
   try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch (error) {
     if (error instanceof TypeError) return binary;
     throw error;
@@ -17,20 +28,12 @@ function bodyContent(bytes) {
   const start = text.trimStart();
   const json = start.startsWith('{') || start.startsWith('[');
   const format = start.startsWith('<') ? 'XML' : json ? 'JSON' : 'TEXT';
-  return { bytes, text, format };
+  return { bytes, ...textContent(text, format) };
 }
 
 export default async function readStubDocument(address, kind, signal) {
   if (kind === 'mapping') {
-    const source = await readMapping(address, signal);
-    const hasBom = source.startsWith('\uFEFF');
-    const separators = source.match(/\r\n|\r|\n/g) ?? [];
-    // CodeMirror exposes LF through doc.toString(). Compare drafts in that same form.
-    const text = (hasBom ? source.slice(1) : source).replace(/\r\n?/g, '\n');
-    return {
-      format: 'JSON', text, saved: text, hasBom,
-      lineSeparator: separators[0] ?? '\n', mixedLineEndings: new Set(separators).size > 1,
-    };
+    return textContent(await readMapping(address, signal), 'JSON');
   }
   return bodyContent(await readBody(address, signal));
 }

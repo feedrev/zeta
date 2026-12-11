@@ -1,5 +1,5 @@
 import React from 'react';
-import { isDirty } from './mappingSave.js';
+import { isDirty } from './documentSave.js';
 import Icon from '../Icons.jsx';
 import CodeEditor from './CodeEditor.jsx';
 import ScenarioTabs from './ScenarioTabs.jsx';
@@ -16,13 +16,9 @@ function DocumentContent({ tab, panel }) {
   if (tab.format === 'BINARY') {
     return <p className="scenario-editor-empty">Тело ответа ({tab.bytes.length} байт) содержит двоичные данные или использует другую кодировку. Текстовый просмотр недоступен.</p>;
   }
-  if (tab.kind === 'mapping') {
-    return <CodeEditor document={tab} session={tab.editorSession} value={tab.text}
-      onChange={text => panel.changeDocument(tab, text)}
-      onSave={text => { if (!panel.saveBlocked) panel.saveDocument(tab, text); }} />;
-  }
-  if (tab.text === '') return <p className="scenario-editor-empty">Документ пуст</p>;
-  return <CodeEditor document={tab} session={tab.editorSession} value={tab.text} readOnly />;
+  return <CodeEditor document={tab} session={tab.editorSession} value={tab.text}
+    onChange={text => panel.changeDocument(tab, text)}
+    onSave={text => { if (!panel.saveBlocked) panel.saveDocument(tab, text); }} />;
 }
 
 export default function ScenarioEditor({ side, project, panel, kind, canCollapse, onRestoreOther }) {
@@ -30,6 +26,7 @@ export default function ScenarioEditor({ side, project, panel, kind, canCollapse
   const editorId = `${side}-${encodeURIComponent(project)}-${kind}-editor`;
   const label = kind === 'mapping' ? 'Mapping' : 'Ответы';
   const otherLabel = kind === 'mapping' ? 'ответов' : 'mappings';
+  const saveLabel = kind === 'mapping' ? 'Сохранить mapping' : 'Сохранить тело ответа';
   const dirty = tab && isDirty(tab);
   const context = tab && tab.address.scenario + ' / ' + tab.address.stub + ' · ' + tab.label;
 
@@ -38,9 +35,9 @@ export default function ScenarioEditor({ side, project, panel, kind, canCollapse
       <div className="scenario-editor-heading">
         <span className="editor-kind-label">{label}</span>
         <ScenarioTabs panel={panel} editorId={editorId} kind={kind} />
-        {kind === 'mapping' && (
+        {tab?.format !== 'BINARY' && (
           <button type="button" className={'icon-button editor-save' + (dirty ? ' is-dirty' : '')}
-            title="Сохранить mapping (Ctrl+S / Cmd+S)" aria-label="Сохранить mapping"
+            title={saveLabel + ' (Ctrl+S / Cmd+S)'} aria-label={saveLabel}
             disabled={!dirty || panel.saveBlocked} onClick={() => panel.saveDocument(tab, tab.text)}>
             <Icon name="save" />
           </button>
@@ -64,10 +61,10 @@ export default function ScenarioEditor({ side, project, panel, kind, canCollapse
             aria-labelledby={editorId + '-tab-' + encodeURIComponent(tab.id)}>
             <DocumentContent tab={tab} panel={panel} />
           </div>
-          {tab.saveMessage && <div className="mapping-message" role="alert">{tab.saveMessage}</div>}
+          {tab.saveMessage && <div className="document-save-message" role="alert">{tab.saveMessage}</div>}
           <footer className="scenario-editor-footer">
             <span>{tab.format}</span>
-            {kind === 'body' ? <span>Только чтение</span> : tab.status === 'ready' && (
+            {tab.format === 'BINARY' ? <span>Только чтение</span> : tab.status === 'ready' && (
               <span role="status">{tab.saving ? 'Сохранение…' : dirty ? 'Несохранённые изменения' : 'Нет изменений'}</span>
             )}
           </footer>

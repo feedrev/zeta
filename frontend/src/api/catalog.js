@@ -49,3 +49,7 @@ export async function readBody(address, signal) {
   const response = await readDocument('/stubs/body', address, 'application/octet-stream', signal);
   return new Uint8Array(await response.arrayBuffer());
 }
+
+export function saveBody(address, bytes) {
+  return requestJson('/stubs/body', { method: 'PUT', query: address, bytes });
+}
