@@ -44,6 +44,7 @@ public final class CatalogResponses {
             return json(response, successStatus);
         }
         CatalogError error = CatalogError.scenario(failure, result, confirmed);
+        if (error.status() == 500) logFailure(failure);
         response.set("error", error.json());
         return json(response, error.status());
     }
@@ -53,14 +54,28 @@ public final class CatalogResponses {
     }
 
     public static ResponseDefinition workspaceFailure(WorkspaceException failure) {
-        return error(CatalogError.workspace(failure, false));
+        CatalogError error = CatalogError.workspace(failure, false);
+        if (error.status() == 500) logFailure(failure);
+        return error(error);
     }
 
     public static ResponseDefinition mappingFailure(MappingException failure) {
         return error(CatalogError.mapping(failure));
     }
 
-    public static ResponseDefinition internalFailure() {
+    // Exception messages can contain submitted data. Keep the exception type and stack frames only.
+    private static void logFailure(RuntimeException failure) {
+        StringBuilder diagnostic = new StringBuilder("Catalog API failure: ").append(failure.getClass().getName());
+        Throwable cause = failure.getCause();
+        if (cause != null) diagnostic.append(" caused by ").append(cause.getClass().getName());
+        for (StackTraceElement frame : (cause == null ? failure : cause).getStackTrace()) {
+            diagnostic.append("\n\tat ").append(frame);
+        }
+        System.err.println(diagnostic);
+    }
+
+    public static ResponseDefinition internalFailure(RuntimeException failure) {
+        logFailure(failure);
         return error(new CatalogError(500, "INTERNAL_ERROR", "Unable to process the Catalog request."));
     }
 

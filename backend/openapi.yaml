@@ -4,9 +4,14 @@ info:
   title: Zeta HTTP API
   version: 0.1.0
   description: |
-    В техническом окружении Catalog доступны пять GET-операций с тегом Catalog.
-    У каждой операции указаны собственные серверы. Тела запросов, повторяющиеся
-    и неизвестные параметры запрещены. Значения query кодируются в UTF-8 один раз.
+    В техническом окружении Catalog доступны 5 операций чтения и 23 структурные операции.
+    Серверы заданы на уровне пути или метода. GET и DELETE принимают параметры query
+    без тела, POST и PATCH принимают только один объект application/json в UTF-8
+    до 65536 байт без query. Повторные и неизвестные параметры и поля запрещены.
+    Значения query кодируются в UTF-8 один раз. В адресе родителя пустая строка группы
+    задаёт корень. Перемещение и копирование выполняются в пределах проекта.
+    При ошибке проверяйте changed и state. При неизвестном результате перечитайте дерево
+    перед повтором. При одном предупреждении после публикации возвращается обычный 2xx.
     Все ответы этих операций содержат Cache-Control: no-store.
 
     Остальные 18 операций относятся к штатному legacy-окружению. Для AI-агентов с MCP или
@@ -79,7 +84,7 @@ servers:
 security: []
 tags:
   - name: Catalog
-    description: Чтение проектов, деревьев и документов в техническом запуске Catalog.
+    description: Чтение проектов, деревьев и документов, структурные операции в техническом запуске Catalog.
   - name: Scenarios
     description: Список/состояние, activation и stop. Общий native reset может затронуть mappings других
       native clients.
@@ -98,14 +103,14 @@ paths:
         description: Catalog dev
       - url: http://127.0.0.1:18084/__admin/zeta/api
         description: Catalog demo
+    parameters:
+      - $ref: '#/components/parameters/RequestOrigin'
+      - $ref: '#/components/parameters/FetchSite'
+      - $ref: '#/components/parameters/ZetaRequest'
     get:
       operationId: listCatalogProjects
       tags: [Catalog]
       summary: Список проектов
-      parameters:
-        - $ref: '#/components/parameters/RequestOrigin'
-        - $ref: '#/components/parameters/FetchSite'
-        - $ref: '#/components/parameters/ZetaRequest'
       responses:
         '200':
           description: Список проектов
@@ -122,6 +127,85 @@ paths:
           $ref: '#/components/responses/Catalog403'
         '500':
           $ref: '#/components/responses/Catalog500'
+    post:
+      operationId: createCatalogProject
+      tags: [Catalog]
+      summary: Создать проект
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogProjectAddress'
+      responses:
+        '201':
+          $ref: '#/components/responses/CatalogStructureCreated'
+        '400':
+          $ref: '#/components/responses/CatalogStructure400'
+        '403':
+          $ref: '#/components/responses/CatalogStructure403'
+        '404':
+          $ref: '#/components/responses/CatalogStructure404'
+        '409':
+          $ref: '#/components/responses/CatalogStructure409'
+        '413':
+          $ref: '#/components/responses/CatalogStructure413'
+        '415':
+          $ref: '#/components/responses/CatalogStructure415'
+        '422':
+          $ref: '#/components/responses/CatalogStructure422'
+        '500':
+          $ref: '#/components/responses/CatalogStructure500'
+    patch:
+      operationId: renameCatalogProject
+      tags: [Catalog]
+      summary: Переименовать проект
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogRenameProject'
+      responses:
+        '200':
+          $ref: '#/components/responses/CatalogStructureChanged'
+        '400':
+          $ref: '#/components/responses/CatalogStructure400'
+        '403':
+          $ref: '#/components/responses/CatalogStructure403'
+        '404':
+          $ref: '#/components/responses/CatalogStructure404'
+        '409':
+          $ref: '#/components/responses/CatalogStructure409'
+        '413':
+          $ref: '#/components/responses/CatalogStructure413'
+        '415':
+          $ref: '#/components/responses/CatalogStructure415'
+        '422':
+          $ref: '#/components/responses/CatalogStructure422'
+        '500':
+          $ref: '#/components/responses/CatalogStructure500'
+    delete:
+      operationId: deleteCatalogProject
+      tags: [Catalog]
+      summary: Удалить проект
+      parameters:
+        - $ref: '#/components/parameters/CatalogProject'
+      responses:
+        '200':
+          $ref: '#/components/responses/CatalogStructureChanged'
+        '400':
+          $ref: '#/components/responses/CatalogStructure400'
+        '403':
+          $ref: '#/components/responses/CatalogStructure403'
+        '404':
+          $ref: '#/components/responses/CatalogStructure404'
+        '409':
+          $ref: '#/components/responses/CatalogStructure409'
+        '422':
+          $ref: '#/components/responses/CatalogStructure422'
+        '500':
+          $ref: '#/components/responses/CatalogStructure500'
   /scenarios/tree:
     servers:
       - url: http://127.0.0.1:18083/__admin/zeta/api
@@ -277,6 +361,590 @@ paths:
           $ref: '#/components/responses/Catalog422'
         '500':
           $ref: '#/components/responses/Catalog500'
+  /scenarios/move:
+    servers:
+      - url: http://127.0.0.1:18083/__admin/zeta/api
+        description: Catalog dev
+      - url: http://127.0.0.1:18084/__admin/zeta/api
+        description: Catalog demo
+    parameters:
+      - $ref: '#/components/parameters/RequestOrigin'
+      - $ref: '#/components/parameters/FetchSite'
+      - $ref: '#/components/parameters/ZetaRequest'
+    post:
+      operationId: moveCatalogScenario
+      tags: [Catalog]
+      summary: Переместить сценарий
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogTransferScenario'
+      responses:
+        '200':
+          $ref: '#/components/responses/CatalogStructureChanged'
+        '400':
+          $ref: '#/components/responses/CatalogStructure400'
+        '403':
+          $ref: '#/components/responses/CatalogStructure403'
+        '404':
+          $ref: '#/components/responses/CatalogStructure404'
+        '409':
+          $ref: '#/components/responses/CatalogStructure409'
+        '413':
+          $ref: '#/components/responses/CatalogStructure413'
+        '415':
+          $ref: '#/components/responses/CatalogStructure415'
+        '422':
+          $ref: '#/components/responses/CatalogStructure422'
+        '500':
+          $ref: '#/components/responses/CatalogStructure500'
+  /scenarios/copy:
+    servers:
+      - url: http://127.0.0.1:18083/__admin/zeta/api
+        description: Catalog dev
+      - url: http://127.0.0.1:18084/__admin/zeta/api
+        description: Catalog demo
+    parameters:
+      - $ref: '#/components/parameters/RequestOrigin'
+      - $ref: '#/components/parameters/FetchSite'
+      - $ref: '#/components/parameters/ZetaRequest'
+    post:
+      operationId: copyCatalogScenario
+      tags: [Catalog]
+      summary: Скопировать сценарий
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogTransferScenario'
+      responses:
+        '201':
+          $ref: '#/components/responses/CatalogStructureCreated'
+        '400':
+          $ref: '#/components/responses/CatalogStructure400'
+        '403':
+          $ref: '#/components/responses/CatalogStructure403'
+        '404':
+          $ref: '#/components/responses/CatalogStructure404'
+        '409':
+          $ref: '#/components/responses/CatalogStructure409'
+        '413':
+          $ref: '#/components/responses/CatalogStructure413'
+        '415':
+          $ref: '#/components/responses/CatalogStructure415'
+        '422':
+          $ref: '#/components/responses/CatalogStructure422'
+        '500':
+          $ref: '#/components/responses/CatalogStructure500'
+  /scenario-groups:
+    servers:
+      - url: http://127.0.0.1:18083/__admin/zeta/api
+        description: Catalog dev
+      - url: http://127.0.0.1:18084/__admin/zeta/api
+        description: Catalog demo
+    parameters:
+      - $ref: '#/components/parameters/RequestOrigin'
+      - $ref: '#/components/parameters/FetchSite'
+      - $ref: '#/components/parameters/ZetaRequest'
+    post:
+      operationId: createCatalogScenarioGroup
+      tags: [Catalog]
+      summary: Создать группу сценариев
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogCreateInScenarioGroup'
+      responses:
+        '201':
+          $ref: '#/components/responses/CatalogStructureCreated'
+        '400':
+          $ref: '#/components/responses/CatalogStructure400'
+        '403':
+          $ref: '#/components/responses/CatalogStructure403'
+        '404':
+          $ref: '#/components/responses/CatalogStructure404'
+        '409':
+          $ref: '#/components/responses/CatalogStructure409'
+        '413':
+          $ref: '#/components/responses/CatalogStructure413'
+        '415':
+          $ref: '#/components/responses/CatalogStructure415'
+        '422':
+          $ref: '#/components/responses/CatalogStructure422'
+        '500':
+          $ref: '#/components/responses/CatalogStructure500'
+    patch:
+      operationId: renameCatalogScenarioGroup
+      tags: [Catalog]
+      summary: Переименовать группу сценариев
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogRenameScenarioGroup'
+      responses:
+        '200':
+          $ref: '#/components/responses/CatalogStructureChanged'
+        '400':
+          $ref: '#/components/responses/CatalogStructure400'
+        '403':
+          $ref: '#/components/responses/CatalogStructure403'
+        '404':
+          $ref: '#/components/responses/CatalogStructure404'
+        '409':
+          $ref: '#/components/responses/CatalogStructure409'
+        '413':
+          $ref: '#/components/responses/CatalogStructure413'
+        '415':
+          $ref: '#/components/responses/CatalogStructure415'
+        '422':
+          $ref: '#/components/responses/CatalogStructure422'
+        '500':
+          $ref: '#/components/responses/CatalogStructure500'
+    delete:
+      operationId: deleteCatalogScenarioGroup
+      tags: [Catalog]
+      summary: Удалить группу сценариев
+      parameters:
+        - $ref: '#/components/parameters/CatalogProject'
+        - $ref: '#/components/parameters/CatalogRequiredScenarioGroup'
+      responses:
+        '200':
+          $ref: '#/components/responses/CatalogStructureChanged'
+        '400':
+          $ref: '#/components/responses/CatalogStructure400'
+        '403':
+          $ref: '#/components/responses/CatalogStructure403'
+        '404':
+          $ref: '#/components/responses/CatalogStructure404'
+        '409':
+          $ref: '#/components/responses/CatalogStructure409'
+        '422':
+          $ref: '#/components/responses/CatalogStructure422'
+        '500':
+          $ref: '#/components/responses/CatalogStructure500'
+  /scenario-groups/move:
+    servers:
+      - url: http://127.0.0.1:18083/__admin/zeta/api
+        description: Catalog dev
+      - url: http://127.0.0.1:18084/__admin/zeta/api
+        description: Catalog demo
+    parameters:
+      - $ref: '#/components/parameters/RequestOrigin'
+      - $ref: '#/components/parameters/FetchSite'
+      - $ref: '#/components/parameters/ZetaRequest'
+    post:
+      operationId: moveCatalogScenarioGroup
+      tags: [Catalog]
+      summary: Переместить группу сценариев
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogTransferScenarioGroup'
+      responses:
+        '200':
+          $ref: '#/components/responses/CatalogStructureChanged'
+        '400':
+          $ref: '#/components/responses/CatalogStructure400'
+        '403':
+          $ref: '#/components/responses/CatalogStructure403'
+        '404':
+          $ref: '#/components/responses/CatalogStructure404'
+        '409':
+          $ref: '#/components/responses/CatalogStructure409'
+        '413':
+          $ref: '#/components/responses/CatalogStructure413'
+        '415':
+          $ref: '#/components/responses/CatalogStructure415'
+        '422':
+          $ref: '#/components/responses/CatalogStructure422'
+        '500':
+          $ref: '#/components/responses/CatalogStructure500'
+  /scenario-groups/copy:
+    servers:
+      - url: http://127.0.0.1:18083/__admin/zeta/api
+        description: Catalog dev
+      - url: http://127.0.0.1:18084/__admin/zeta/api
+        description: Catalog demo
+    parameters:
+      - $ref: '#/components/parameters/RequestOrigin'
+      - $ref: '#/components/parameters/FetchSite'
+      - $ref: '#/components/parameters/ZetaRequest'
+    post:
+      operationId: copyCatalogScenarioGroup
+      tags: [Catalog]
+      summary: Скопировать группу сценариев
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogTransferScenarioGroup'
+      responses:
+        '201':
+          $ref: '#/components/responses/CatalogStructureCreated'
+        '400':
+          $ref: '#/components/responses/CatalogStructure400'
+        '403':
+          $ref: '#/components/responses/CatalogStructure403'
+        '404':
+          $ref: '#/components/responses/CatalogStructure404'
+        '409':
+          $ref: '#/components/responses/CatalogStructure409'
+        '413':
+          $ref: '#/components/responses/CatalogStructure413'
+        '415':
+          $ref: '#/components/responses/CatalogStructure415'
+        '422':
+          $ref: '#/components/responses/CatalogStructure422'
+        '500':
+          $ref: '#/components/responses/CatalogStructure500'
+  /stubs:
+    servers:
+      - url: http://127.0.0.1:18083/__admin/zeta/api
+        description: Catalog dev
+      - url: http://127.0.0.1:18084/__admin/zeta/api
+        description: Catalog demo
+    parameters:
+      - $ref: '#/components/parameters/RequestOrigin'
+      - $ref: '#/components/parameters/FetchSite'
+      - $ref: '#/components/parameters/ZetaRequest'
+    post:
+      operationId: createCatalogStub
+      tags: [Catalog]
+      summary: Создать заглушку
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogCreateInStubGroup'
+      responses:
+        '201':
+          $ref: '#/components/responses/CatalogStructureCreated'
+        '400':
+          $ref: '#/components/responses/CatalogStructure400'
+        '403':
+          $ref: '#/components/responses/CatalogStructure403'
+        '404':
+          $ref: '#/components/responses/CatalogStructure404'
+        '409':
+          $ref: '#/components/responses/CatalogStructure409'
+        '413':
+          $ref: '#/components/responses/CatalogStructure413'
+        '415':
+          $ref: '#/components/responses/CatalogStructure415'
+        '422':
+          $ref: '#/components/responses/CatalogStructure422'
+        '500':
+          $ref: '#/components/responses/CatalogStructure500'
+    patch:
+      operationId: renameCatalogStub
+      tags: [Catalog]
+      summary: Переименовать заглушку
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogRenameStub'
+      responses:
+        '200':
+          $ref: '#/components/responses/CatalogStructureChanged'
+        '400':
+          $ref: '#/components/responses/CatalogStructure400'
+        '403':
+          $ref: '#/components/responses/CatalogStructure403'
+        '404':
+          $ref: '#/components/responses/CatalogStructure404'
+        '409':
+          $ref: '#/components/responses/CatalogStructure409'
+        '413':
+          $ref: '#/components/responses/CatalogStructure413'
+        '415':
+          $ref: '#/components/responses/CatalogStructure415'
+        '422':
+          $ref: '#/components/responses/CatalogStructure422'
+        '500':
+          $ref: '#/components/responses/CatalogStructure500'
+    delete:
+      operationId: deleteCatalogStub
+      tags: [Catalog]
+      summary: Удалить заглушку
+      parameters:
+        - $ref: '#/components/parameters/CatalogProject'
+        - $ref: '#/components/parameters/CatalogScenario'
+        - $ref: '#/components/parameters/CatalogStub'
+      responses:
+        '200':
+          $ref: '#/components/responses/CatalogStructureChanged'
+        '400':
+          $ref: '#/components/responses/CatalogStructure400'
+        '403':
+          $ref: '#/components/responses/CatalogStructure403'
+        '404':
+          $ref: '#/components/responses/CatalogStructure404'
+        '409':
+          $ref: '#/components/responses/CatalogStructure409'
+        '422':
+          $ref: '#/components/responses/CatalogStructure422'
+        '500':
+          $ref: '#/components/responses/CatalogStructure500'
+  /stubs/move:
+    servers:
+      - url: http://127.0.0.1:18083/__admin/zeta/api
+        description: Catalog dev
+      - url: http://127.0.0.1:18084/__admin/zeta/api
+        description: Catalog demo
+    parameters:
+      - $ref: '#/components/parameters/RequestOrigin'
+      - $ref: '#/components/parameters/FetchSite'
+      - $ref: '#/components/parameters/ZetaRequest'
+    post:
+      operationId: moveCatalogStub
+      tags: [Catalog]
+      summary: Переместить заглушку
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogTransferStub'
+      responses:
+        '200':
+          $ref: '#/components/responses/CatalogStructureChanged'
+        '400':
+          $ref: '#/components/responses/CatalogStructure400'
+        '403':
+          $ref: '#/components/responses/CatalogStructure403'
+        '404':
+          $ref: '#/components/responses/CatalogStructure404'
+        '409':
+          $ref: '#/components/responses/CatalogStructure409'
+        '413':
+          $ref: '#/components/responses/CatalogStructure413'
+        '415':
+          $ref: '#/components/responses/CatalogStructure415'
+        '422':
+          $ref: '#/components/responses/CatalogStructure422'
+        '500':
+          $ref: '#/components/responses/CatalogStructure500'
+  /stubs/copy:
+    servers:
+      - url: http://127.0.0.1:18083/__admin/zeta/api
+        description: Catalog dev
+      - url: http://127.0.0.1:18084/__admin/zeta/api
+        description: Catalog demo
+    parameters:
+      - $ref: '#/components/parameters/RequestOrigin'
+      - $ref: '#/components/parameters/FetchSite'
+      - $ref: '#/components/parameters/ZetaRequest'
+    post:
+      operationId: copyCatalogStub
+      tags: [Catalog]
+      summary: Скопировать заглушку
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogTransferStub'
+      responses:
+        '201':
+          $ref: '#/components/responses/CatalogStructureCreated'
+        '400':
+          $ref: '#/components/responses/CatalogStructure400'
+        '403':
+          $ref: '#/components/responses/CatalogStructure403'
+        '404':
+          $ref: '#/components/responses/CatalogStructure404'
+        '409':
+          $ref: '#/components/responses/CatalogStructure409'
+        '413':
+          $ref: '#/components/responses/CatalogStructure413'
+        '415':
+          $ref: '#/components/responses/CatalogStructure415'
+        '422':
+          $ref: '#/components/responses/CatalogStructure422'
+        '500':
+          $ref: '#/components/responses/CatalogStructure500'
+  /stub-groups:
+    servers:
+      - url: http://127.0.0.1:18083/__admin/zeta/api
+        description: Catalog dev
+      - url: http://127.0.0.1:18084/__admin/zeta/api
+        description: Catalog demo
+    parameters:
+      - $ref: '#/components/parameters/RequestOrigin'
+      - $ref: '#/components/parameters/FetchSite'
+      - $ref: '#/components/parameters/ZetaRequest'
+    post:
+      operationId: createCatalogStubGroup
+      tags: [Catalog]
+      summary: Создать группу заглушек
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogCreateInStubGroup'
+      responses:
+        '201':
+          $ref: '#/components/responses/CatalogStructureCreated'
+        '400':
+          $ref: '#/components/responses/CatalogStructure400'
+        '403':
+          $ref: '#/components/responses/CatalogStructure403'
+        '404':
+          $ref: '#/components/responses/CatalogStructure404'
+        '409':
+          $ref: '#/components/responses/CatalogStructure409'
+        '413':
+          $ref: '#/components/responses/CatalogStructure413'
+        '415':
+          $ref: '#/components/responses/CatalogStructure415'
+        '422':
+          $ref: '#/components/responses/CatalogStructure422'
+        '500':
+          $ref: '#/components/responses/CatalogStructure500'
+    patch:
+      operationId: renameCatalogStubGroup
+      tags: [Catalog]
+      summary: Переименовать группу заглушек
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogRenameStubGroup'
+      responses:
+        '200':
+          $ref: '#/components/responses/CatalogStructureChanged'
+        '400':
+          $ref: '#/components/responses/CatalogStructure400'
+        '403':
+          $ref: '#/components/responses/CatalogStructure403'
+        '404':
+          $ref: '#/components/responses/CatalogStructure404'
+        '409':
+          $ref: '#/components/responses/CatalogStructure409'
+        '413':
+          $ref: '#/components/responses/CatalogStructure413'
+        '415':
+          $ref: '#/components/responses/CatalogStructure415'
+        '422':
+          $ref: '#/components/responses/CatalogStructure422'
+        '500':
+          $ref: '#/components/responses/CatalogStructure500'
+    delete:
+      operationId: deleteCatalogStubGroup
+      tags: [Catalog]
+      summary: Удалить группу заглушек
+      parameters:
+        - $ref: '#/components/parameters/CatalogProject'
+        - $ref: '#/components/parameters/CatalogScenario'
+        - $ref: '#/components/parameters/CatalogRequiredStubGroup'
+      responses:
+        '200':
+          $ref: '#/components/responses/CatalogStructureChanged'
+        '400':
+          $ref: '#/components/responses/CatalogStructure400'
+        '403':
+          $ref: '#/components/responses/CatalogStructure403'
+        '404':
+          $ref: '#/components/responses/CatalogStructure404'
+        '409':
+          $ref: '#/components/responses/CatalogStructure409'
+        '422':
+          $ref: '#/components/responses/CatalogStructure422'
+        '500':
+          $ref: '#/components/responses/CatalogStructure500'
+  /stub-groups/move:
+    servers:
+      - url: http://127.0.0.1:18083/__admin/zeta/api
+        description: Catalog dev
+      - url: http://127.0.0.1:18084/__admin/zeta/api
+        description: Catalog demo
+    parameters:
+      - $ref: '#/components/parameters/RequestOrigin'
+      - $ref: '#/components/parameters/FetchSite'
+      - $ref: '#/components/parameters/ZetaRequest'
+    post:
+      operationId: moveCatalogStubGroup
+      tags: [Catalog]
+      summary: Переместить группу заглушек
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogTransferStubGroup'
+      responses:
+        '200':
+          $ref: '#/components/responses/CatalogStructureChanged'
+        '400':
+          $ref: '#/components/responses/CatalogStructure400'
+        '403':
+          $ref: '#/components/responses/CatalogStructure403'
+        '404':
+          $ref: '#/components/responses/CatalogStructure404'
+        '409':
+          $ref: '#/components/responses/CatalogStructure409'
+        '413':
+          $ref: '#/components/responses/CatalogStructure413'
+        '415':
+          $ref: '#/components/responses/CatalogStructure415'
+        '422':
+          $ref: '#/components/responses/CatalogStructure422'
+        '500':
+          $ref: '#/components/responses/CatalogStructure500'
+  /stub-groups/copy:
+    servers:
+      - url: http://127.0.0.1:18083/__admin/zeta/api
+        description: Catalog dev
+      - url: http://127.0.0.1:18084/__admin/zeta/api
+        description: Catalog demo
+    parameters:
+      - $ref: '#/components/parameters/RequestOrigin'
+      - $ref: '#/components/parameters/FetchSite'
+      - $ref: '#/components/parameters/ZetaRequest'
+    post:
+      operationId: copyCatalogStubGroup
+      tags: [Catalog]
+      summary: Скопировать группу заглушек
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogTransferStubGroup'
+      responses:
+        '201':
+          $ref: '#/components/responses/CatalogStructureCreated'
+        '400':
+          $ref: '#/components/responses/CatalogStructure400'
+        '403':
+          $ref: '#/components/responses/CatalogStructure403'
+        '404':
+          $ref: '#/components/responses/CatalogStructure404'
+        '409':
+          $ref: '#/components/responses/CatalogStructure409'
+        '413':
+          $ref: '#/components/responses/CatalogStructure413'
+        '415':
+          $ref: '#/components/responses/CatalogStructure415'
+        '422':
+          $ref: '#/components/responses/CatalogStructure422'
+        '500':
+          $ref: '#/components/responses/CatalogStructure500'
   /requests:
     parameters:
       - $ref: '#/components/parameters/RequestOrigin'
@@ -548,6 +1216,101 @@ paths:
           $ref: '#/components/responses/FileNotFound'
         '500':
           $ref: '#/components/responses/FilesystemInternalError'
+    post:
+      servers:
+        - url: http://127.0.0.1:18083/__admin/zeta/api
+          description: Catalog dev
+        - url: http://127.0.0.1:18084/__admin/zeta/api
+          description: Catalog demo
+      operationId: createCatalogScenario
+      tags: [Catalog]
+      summary: Создать сценарий
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogCreateInScenarioGroup'
+      responses:
+        '201':
+          $ref: '#/components/responses/CatalogStructureCreated'
+        '400':
+          $ref: '#/components/responses/CatalogStructure400'
+        '403':
+          $ref: '#/components/responses/CatalogStructure403'
+        '404':
+          $ref: '#/components/responses/CatalogStructure404'
+        '409':
+          $ref: '#/components/responses/CatalogStructure409'
+        '413':
+          $ref: '#/components/responses/CatalogStructure413'
+        '415':
+          $ref: '#/components/responses/CatalogStructure415'
+        '422':
+          $ref: '#/components/responses/CatalogStructure422'
+        '500':
+          $ref: '#/components/responses/CatalogStructure500'
+    patch:
+      servers:
+        - url: http://127.0.0.1:18083/__admin/zeta/api
+          description: Catalog dev
+        - url: http://127.0.0.1:18084/__admin/zeta/api
+          description: Catalog demo
+      operationId: renameCatalogScenario
+      tags: [Catalog]
+      summary: Переименовать сценарий
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogRenameScenario'
+      responses:
+        '200':
+          $ref: '#/components/responses/CatalogStructureChanged'
+        '400':
+          $ref: '#/components/responses/CatalogStructure400'
+        '403':
+          $ref: '#/components/responses/CatalogStructure403'
+        '404':
+          $ref: '#/components/responses/CatalogStructure404'
+        '409':
+          $ref: '#/components/responses/CatalogStructure409'
+        '413':
+          $ref: '#/components/responses/CatalogStructure413'
+        '415':
+          $ref: '#/components/responses/CatalogStructure415'
+        '422':
+          $ref: '#/components/responses/CatalogStructure422'
+        '500':
+          $ref: '#/components/responses/CatalogStructure500'
+    delete:
+      servers:
+        - url: http://127.0.0.1:18083/__admin/zeta/api
+          description: Catalog dev
+        - url: http://127.0.0.1:18084/__admin/zeta/api
+          description: Catalog demo
+      operationId: deleteCatalogScenario
+      tags: [Catalog]
+      summary: Удалить сценарий
+      parameters:
+        - $ref: '#/components/parameters/CatalogProject'
+        - $ref: '#/components/parameters/CatalogScenario'
+      responses:
+        '200':
+          $ref: '#/components/responses/CatalogStructureChanged'
+        '400':
+          $ref: '#/components/responses/CatalogStructure400'
+        '403':
+          $ref: '#/components/responses/CatalogStructure403'
+        '404':
+          $ref: '#/components/responses/CatalogStructure404'
+        '409':
+          $ref: '#/components/responses/CatalogStructure409'
+        '422':
+          $ref: '#/components/responses/CatalogStructure422'
+        '500':
+          $ref: '#/components/responses/CatalogStructure500'
   /scenarios/activate:
     parameters:
       - $ref: '#/components/parameters/RequestOrigin'
@@ -1979,6 +2742,174 @@ components:
       required: true
       schema: {type: string, const: no-store}
   schemas:
+    CatalogStructureState:
+      type: object
+      additionalProperties: false
+      required: [activeScenario, cleanupRequired]
+      properties:
+        activeScenario:
+          oneOf:
+            - $ref: '#/components/schemas/CatalogScenarioAddress'
+            - type: 'null'
+        cleanupRequired:
+          type: boolean
+          description: Повторная очистка Runtime может требоваться даже при отсутствии активного сценария.
+    CatalogStructureResult:
+      type: object
+      additionalProperties: false
+      required: [changed, address, stopRequired, stopped, reactivationRequired, reactivated, manualRecoveryRequired, state, warnings]
+      properties:
+        changed:
+          type: [boolean, 'null']
+          description: true при подтверждённой мутации, false при подтверждённом отказе, null при неизвестном исходе.
+        address:
+          description: Канонический адрес результата. При удалении, отказе или неизвестном исходе возвращается null.
+          oneOf:
+            - $ref: '#/components/schemas/CatalogProjectAddress'
+            - $ref: '#/components/schemas/CatalogScenarioAddress'
+            - $ref: '#/components/schemas/CatalogScenarioGroupAddress'
+            - $ref: '#/components/schemas/CatalogStubAddress'
+            - $ref: '#/components/schemas/CatalogStubGroupAddress'
+            - type: 'null'
+        stopRequired: {type: boolean}
+        stopped: {type: boolean}
+        reactivationRequired: {type: boolean}
+        reactivated: {type: boolean}
+        manualRecoveryRequired:
+          type: boolean
+          description: Требуется сверить состояние Catalog при неизвестном результате мутации.
+        state:
+          $ref: '#/components/schemas/CatalogStructureState'
+        warnings:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, phase, message]
+            properties:
+              code: {const: FILE_PUBLICATION_WARNING}
+              phase: {const: file}
+              message: {type: string}
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, phase]
+          properties:
+            code: {type: string}
+            message: {type: string}
+            phase: {enum: [validation, file, prepare, stop, apply]}
+            address:
+              $ref: '#/components/schemas/CatalogStubAddress'
+    CatalogStructureFailure:
+      description: До выполнения команды возможна простая ошибка. После её начала передаётся доступный частичный результат.
+      oneOf:
+        - $ref: '#/components/schemas/CatalogReadError'
+        - allOf:
+            - $ref: '#/components/schemas/CatalogStructureResult'
+            - required: [error]
+    CatalogStructureSuccess:
+      allOf:
+        - $ref: '#/components/schemas/CatalogStructureResult'
+        - properties:
+            changed: {const: true}
+          not:
+            required: [error]
+    CatalogRenameProject:
+      type: object
+      additionalProperties: false
+      required: [source, newName]
+      properties:
+        source:
+          $ref: '#/components/schemas/CatalogProjectAddress'
+        newName: {type: string, minLength: 1}
+    CatalogCreateInScenarioGroup:
+      type: object
+      additionalProperties: false
+      required: [parent, name]
+      properties:
+        parent:
+          $ref: '#/components/schemas/CatalogScenarioGroupAddress'
+        name: {type: string, minLength: 1}
+    CatalogRenameScenario:
+      type: object
+      additionalProperties: false
+      required: [source, newName]
+      properties:
+        source:
+          $ref: '#/components/schemas/CatalogScenarioAddress'
+        newName: {type: string, minLength: 1}
+    CatalogTransferScenario:
+      type: object
+      additionalProperties: false
+      required: [source, destinationParent, name]
+      properties:
+        source:
+          $ref: '#/components/schemas/CatalogScenarioAddress'
+        destinationParent:
+          $ref: '#/components/schemas/CatalogScenarioGroupAddress'
+        name: {type: string, minLength: 1}
+    CatalogRenameScenarioGroup:
+      type: object
+      additionalProperties: false
+      required: [source, newName]
+      properties:
+        source:
+          $ref: '#/components/schemas/CatalogScenarioGroupAddress'
+        newName: {type: string, minLength: 1}
+    CatalogTransferScenarioGroup:
+      type: object
+      additionalProperties: false
+      required: [source, destinationParent, name]
+      properties:
+        source:
+          $ref: '#/components/schemas/CatalogScenarioGroupAddress'
+        destinationParent:
+          $ref: '#/components/schemas/CatalogScenarioGroupAddress'
+        name: {type: string, minLength: 1}
+    CatalogCreateInStubGroup:
+      type: object
+      additionalProperties: false
+      required: [parent, name]
+      properties:
+        parent:
+          $ref: '#/components/schemas/CatalogStubGroupAddress'
+        name: {type: string, minLength: 1}
+    CatalogRenameStub:
+      type: object
+      additionalProperties: false
+      required: [source, newName]
+      properties:
+        source:
+          $ref: '#/components/schemas/CatalogStubAddress'
+        newName: {type: string, minLength: 1}
+    CatalogTransferStub:
+      type: object
+      additionalProperties: false
+      required: [source, destinationParent, name]
+      properties:
+        source:
+          $ref: '#/components/schemas/CatalogStubAddress'
+        destinationParent:
+          $ref: '#/components/schemas/CatalogStubGroupAddress'
+        name: {type: string, minLength: 1}
+    CatalogRenameStubGroup:
+      type: object
+      additionalProperties: false
+      required: [source, newName]
+      properties:
+        source:
+          $ref: '#/components/schemas/CatalogStubGroupAddress'
+        newName: {type: string, minLength: 1}
+    CatalogTransferStubGroup:
+      type: object
+      additionalProperties: false
+      required: [source, destinationParent, name]
+      properties:
+        source:
+          $ref: '#/components/schemas/CatalogStubGroupAddress'
+        destinationParent:
+          $ref: '#/components/schemas/CatalogStubGroupAddress'
+        name: {type: string, minLength: 1}
     CatalogProjectList:
       type: object
       additionalProperties: false
@@ -2884,6 +3815,18 @@ components:
       description: Отказ централизованной защиты до DTO/контроллера. Только error; никаких state/partial flags
         и отражения входных заголовков.
   parameters:
+    CatalogRequiredScenarioGroup:
+      in: query
+      name: scenarioGroup
+      required: true
+      description: Полный путь группы сценариев для удаления. Корень удалять нельзя.
+      schema: {type: string, minLength: 1}
+    CatalogRequiredStubGroup:
+      in: query
+      name: stubGroup
+      required: true
+      description: Полный путь группы заглушек для удаления. Корень удалять нельзя.
+      schema: {type: string, minLength: 1}
     CatalogProject:
       in: query
       name: project
@@ -3047,6 +3990,96 @@ components:
         const: '1'
       example: '1'
   responses:
+    CatalogStructureCreated:
+      description: Объект создан. Возможны предупреждения после публикации.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CatalogNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CatalogStructureSuccess'
+    CatalogStructureChanged:
+      description: Изменение подтверждено. При удалении address равен null.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CatalogNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CatalogStructureSuccess'
+    CatalogStructure400:
+      description: Неверный запрос, адрес или назначение.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CatalogNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CatalogStructureFailure'
+    CatalogStructure403:
+      description: Отклонено Guard либо запрещён доступ к объекту.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CatalogNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CatalogStructureFailure'
+    CatalogStructure404:
+      description: Источник, объект или родитель назначения отсутствует.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CatalogNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CatalogStructureFailure'
+    CatalogStructure409:
+      description: Конфликт имён или типов объектов.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CatalogNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CatalogStructureFailure'
+    CatalogStructure413:
+      description: JSON-команда превышает 64 КиБ.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CatalogNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CatalogReadError'
+    CatalogStructure415:
+      description: Неподдерживаемый тип содержимого или кодировка.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CatalogNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CatalogReadError'
+    CatalogStructure422:
+      description: Повреждение объекта, недопустимый mapping или превышение ограничений Catalog.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CatalogNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CatalogStructureFailure'
+    CatalogStructure500:
+      description: Неизвестный исход, ошибка файловой системы или Runtime. После изменения возможны changed=true и ошибка синхронизации.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CatalogNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CatalogStructureFailure'
     Catalog400:
       description: Некорректный запрос или адрес (INVALID_REQUEST, INVALID_PATH)
       headers:

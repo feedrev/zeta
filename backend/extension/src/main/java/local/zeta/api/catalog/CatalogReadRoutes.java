@@ -46,7 +46,7 @@ public final class CatalogReadRoutes {
             } catch (WorkspaceException failure) {
                 return CatalogResponses.workspaceFailure(failure);
             } catch (RuntimeException failure) {
-                return CatalogResponses.internalFailure();
+                return CatalogResponses.internalFailure(failure);
             }
         });
     }
