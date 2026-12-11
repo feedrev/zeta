@@ -2,31 +2,76 @@ package local.zeta.wiremock.mapping;
 
 import com.github.tomakehurst.wiremock.common.Json;
 import com.github.tomakehurst.wiremock.stubbing.StubMapping;
+import local.zeta.catalog.ScenarioAddress;
+import local.zeta.catalog.ScenarioBundle;
+import local.zeta.catalog.StubAddress;
+import local.zeta.catalog.mapping.CatalogMapping;
+import local.zeta.workspace.WorkspaceException;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 import java.util.function.Function;
 
-/** Prepares native runtime mappings. Never registers rules or changes Workspace files. */
+/** Prepares native runtime mappings without registering them or writing files. */
 public final class WireMockMappingPreparer {
+    public PreparedScenario prepareScenario(ScenarioBundle bundle) {
+        Map<StubAddress, PreparedMapping> prepared = new LinkedHashMap<>();
+        Map<UUID, String> ids = new HashMap<>();
+        for (ScenarioBundle.Stub stub : bundle.getStubs()) {
+            StubAddress address = stub.getAddress();
+            PreparedMapping rule = prepareStub(address, stub.getMapping(), stub.getBodyFileName(), stub.getWireMockKey());
+            requireUniqueId(rule, ids, address);
+            prepared.put(address, rule);
+        }
+        return new PreparedScenario(bundle.getScenario(), prepared);
+    }
+
+    /** Prepares one managed mapping using the response key provided by Catalog. */
+    public PreparedMapping prepareStub(StubAddress address, String content, String bodyFileName, String wireMockKey) {
+        ScenarioAddress scenario = address.getScenario();
+        String source = "project " + scenario.getProject().getKey()
+                + ", scenario " + scenario.getPath() + ", stub " + address.getPath();
+        String executableJson;
+        try {
+            executableJson = CatalogMapping.transfer(content, bodyFileName, wireMockKey, false);
+        } catch (WorkspaceException failure) {
+            throw new MappingException(source, address, "Invalid stored mapping: " + failure.getMessage(), failure);
+        }
+        return prepareMapping(source, executableJson, address);
+    }
+
     public List<PreparedMapping> prepareMappings(String scenarioPath, List<String> sourcePaths,
                                                  Function<String, String> readContent) {
         List<PreparedMapping> prepared = new ArrayList<>();
         Map<UUID, String> ids = new HashMap<>();
         for (String sourcePath : sourcePaths) {
             PreparedMapping rule = prepare(scenarioPath, sourcePath, readContent.apply(sourcePath));
-            StubMapping mapping = rule.getMapping();
-            String previous = ids.putIfAbsent(mapping.getId(), sourcePath);
-            if (previous != null) {
-                throw new MappingException(sourcePath, "Duplicate effective UUID " + mapping.getId()
-                        + " (also in " + previous + ")", null);
-            }
+            requireUniqueId(rule, ids, null);
             prepared.add(rule);
         }
         return List.copyOf(prepared);
     }
 
-    /** Prepares one submitted definition using exactly the same parser as full activation. */
+    private static void requireUniqueId(PreparedMapping rule, Map<UUID, String> ids, StubAddress address) {
+        UUID id = rule.getId();
+        String previous = ids.putIfAbsent(id, rule.getSourcePath());
+        if (previous != null) {
+            throw new MappingException(rule.getSourcePath(), address, "Duplicate effective UUID " + id
+                    + " (also in " + previous + ")", null);
+        }
+    }
+
+    /** Prepares one submitted legacy definition using exactly the same parser as full activation. */
     public PreparedMapping prepare(String scenarioPath, String sourcePath, String content) {
+        return prepareMapping(sourcePath, content, null);
+    }
+
+    private PreparedMapping prepareMapping(String sourcePath, String content, StubAddress address) {
         StubMapping mapping;
         UUID declaredId;
         try {
@@ -53,7 +98,7 @@ public final class WireMockMappingPreparer {
             if (mapping.getId() == null) mapping.setId(new StubMapping().getId());
             mapping.setPersistent(false);
         } catch (RuntimeException failure) {
-            throw new MappingException(sourcePath, "Invalid WireMock mapping: " + failure.getMessage(), failure);
+            throw new MappingException(sourcePath, address, "Invalid WireMock mapping: " + failure.getMessage(), failure);
         }
         return new PreparedMapping(sourcePath, mapping, declaredId);
     }
