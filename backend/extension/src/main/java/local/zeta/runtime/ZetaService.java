@@ -129,6 +129,7 @@ public final class ZetaService {
             }
             scenarioState.markCatalogScenarioActive(candidate.getScenario(), installed);
             scenarioState.markRuntimeClean();
+            journal.publishWithSources(scenarioState);
             return snapshot();
         } catch (RuntimeException error) {
             throw afterFailure(ScenarioErrorCode.ACTIVATION_FAILED, fileResult, error);
@@ -202,6 +203,11 @@ public final class ZetaService {
         return failure(ScenarioErrorCode.CATALOG_STRUCTURE_FAILED, error.getMessage(), result, error);
     }
 
+    public synchronized void clearCatalogJournal() {
+        requireCatalog();
+        adapter.resetRequests();
+    }
+
     public synchronized Map<String, Object> stop() {
         return stop(false);
     }
@@ -261,7 +267,9 @@ public final class ZetaService {
             result.put("saved", true);
             if (active) {
                 try {
+                    journal.publishWithoutSources(scenarioState);
                     adapter.edit(prepared);
+                    journal.publishWithSources(scenarioState);
                 } catch (RuntimeException error) {
                     ScenarioException failure = afterFailure(ScenarioErrorCode.MAPPING_APPLY_FAILED, result, error);
                     if (publicationWarning != null) failure.addSuppressed(publicationWarning);
@@ -517,7 +525,6 @@ public final class ZetaService {
      */
     private void clear() {
         scenarioState.clearActiveScenario();
-        // Catalog events remain unattributed until the journal supports Catalog addresses.
         journal.publishWithoutSources(scenarioState);
         scenarioState.clearInstalledMappings();
         scenarioState.requireRuntimeCleanup();

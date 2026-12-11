@@ -59,6 +59,10 @@ final class ScenarioState {
         return activeCatalogScenario;
     }
 
+    Map<StubAddress, UUID> installedCatalogMappings() {
+        return installedCatalogMappings;
+    }
+
     UUID findInstalledCatalogId(StubAddress address) {
         return installedCatalogMappings.get(address);
     }

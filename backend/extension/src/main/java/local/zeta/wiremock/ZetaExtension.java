@@ -9,6 +9,7 @@ import local.zeta.runtime.CatalogStructure;
 import local.zeta.runtime.ZetaJournal;
 import local.zeta.runtime.ZetaService;
 import local.zeta.wiremock.mapping.WireMockMappingAdapter;
+import local.zeta.workspace.WorkspaceException;
 import local.zeta.workspace.WorkspaceService;
 import com.github.tomakehurst.wiremock.admin.Router;
 import com.github.tomakehurst.wiremock.core.Admin;
@@ -19,9 +20,12 @@ import com.github.tomakehurst.wiremock.stubbing.ServeEvent;
 
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 
 /** WireMock entry point and minimal component initialization. */
 public final class ZetaExtension implements AdminApiExtension, ServeEventListener {
+    private final Catalog catalog;
+    private final Admin admin;
     private final ZetaService service;
     private final ZetaApi api;
     private final ZetaJournal journal;
@@ -39,6 +43,8 @@ public final class ZetaExtension implements AdminApiExtension, ServeEventListene
     }
 
     private ZetaExtension(WorkspaceService workspace, Catalog catalog, Admin admin) {
+        this.catalog = catalog;
+        this.admin = admin;
         WireMockMappingAdapter adapter = new WireMockMappingAdapter(admin);
         this.journal = new ZetaJournal();
         if (catalog == null) {
@@ -72,6 +78,43 @@ public final class ZetaExtension implements AdminApiExtension, ServeEventListene
 
     public Map<String, Object> scenarioState() {
         return service.state();
+    }
+
+    /** Each summary includes the historical StubAddress in source when it could be established. */
+    public Map<String, Object> listJournal(boolean unmatchedOnly, int limit, int offset) {
+        requireCatalog();
+        return journal.listCatalog(admin, unmatchedOnly, limit, offset);
+    }
+
+    /** Includes the historical source and whether that address is currently accessible. */
+    public Map<String, Object> journalDetail(UUID id) {
+        requireCatalog();
+        Map<String, Object> detail = journal.catalogDetail(admin, id);
+        StubAddress source = (StubAddress) detail.get("source");
+        detail.put("sourceAvailable", source != null && isJournalSourceAvailable(source));
+        return detail;
+    }
+
+    public boolean isJournalSourceAvailable(StubAddress source) {
+        Catalog current = requireCatalog();
+        Objects.requireNonNull(source, "source");
+        try {
+            current.readMapping(source);
+            return true;
+        } catch (WorkspaceException | SecurityException unavailable) {
+            return false;
+        }
+    }
+
+    public void clearJournal() {
+        service.clearCatalogJournal();
+    }
+
+    private Catalog requireCatalog() {
+        if (catalog == null) {
+            throw new IllegalStateException("This extension was assembled for the legacy workspace");
+        }
+        return catalog;
     }
 
     @Override public void beforeMatch(ServeEvent event, Parameters parameters) { journal.beforeMatch(event); }
