@@ -251,7 +251,8 @@ final class StubWorkspace {
             SecureFileAccess.requireAbsent(mappings, mapping.getFileName());
             CatalogFiles.publishEntry(mappings, stagedMapping, mapping);
         } catch (IOException | RuntimeException failure) {
-            if (CatalogMutationException.outcomeOf(failure) == UNCHANGED) {
+            CatalogMutationException.Outcome outcome = CatalogMutationException.reportedOutcome(failure);
+            if (outcome == null || outcome == UNCHANGED) {
                 CatalogFiles.rollbackCreation(failure, UNKNOWN, publishedBody);
                 CatalogFiles.rollbackCreation(failure, UNCHANGED, stagedMapping);
             }

@@ -95,20 +95,18 @@ public final class Catalog {
     }
 
     public synchronized ProjectAddress createProject(ProjectAddress project) {
-        try {
+        return addressedMutation(project, () -> {
             CatalogFiles.firstAbsentPath(paths.responseRoot(), paths.projectResponses(project));
             CatalogFiles.publishDirectory(paths.project(project), staging -> {
                 Files.createDirectory(staging.resolve(SCENARIOS));
                 Files.createDirectory(staging.resolve(LIBRARY));
             });
             return project;
-        } catch (IOException failure) {
-            throw mutationFailure(failure);
-        }
+        });
     }
 
     public synchronized ProjectAddress renameProject(ProjectAddress project, ProjectAddress destination) {
-        return catalogOperation(() -> {
+        return addressedMutation(destination, () -> {
             Path source = paths.project(project);
             Path target = paths.project(destination);
             Path responses = paths.projectResponses(project);
@@ -202,7 +200,7 @@ public final class Catalog {
 
     public synchronized ScenarioGroupAddress createScenarioGroup(ScenarioGroupAddress parent, String name) {
         ScenarioGroupAddress target = new ScenarioGroupAddress(parent.getProject(), parent.childPath(name));
-        return catalogOperation(() -> {
+        return addressedMutation(target, () -> {
             scenarios.create(target, GROUP);
             return target;
         });
@@ -210,7 +208,7 @@ public final class Catalog {
 
     public synchronized ScenarioAddress createScenario(ScenarioGroupAddress parent, String name) {
         ScenarioAddress target = new ScenarioAddress(parent.getProject(), parent.childPath(name));
-        return catalogOperation(() -> {
+        return addressedMutation(target, () -> {
             scenarios.create(target.location(), SCENARIO);
             return target;
         });
@@ -292,7 +290,7 @@ public final class Catalog {
     private ScenarioGroupAddress transferScenarioGroup(ScenarioGroupAddress from, ScenarioGroupAddress parent,
                                                        String name, boolean copy) {
         ScenarioGroupAddress target = new ScenarioGroupAddress(parent.getProject(), parent.childPath(name));
-        return catalogOperation(() -> {
+        return addressedMutation(target, () -> {
             scenarios.transfer(from, target, GROUP, copy, stubs);
             return target;
         });
@@ -300,7 +298,7 @@ public final class Catalog {
 
     private ScenarioAddress transferScenario(ScenarioAddress from, ScenarioGroupAddress parent, String name, boolean copy) {
         ScenarioAddress target = new ScenarioAddress(parent.getProject(), parent.childPath(name));
-        return catalogOperation(() -> {
+        return addressedMutation(target, () -> {
             scenarios.transfer(from.location(), target.location(), SCENARIO, copy, stubs);
             return target;
         });
@@ -316,7 +314,7 @@ public final class Catalog {
 
     public synchronized StubGroupAddress createStubGroup(StubGroupAddress parent, String name) {
         StubGroupAddress group = new StubGroupAddress(parent.getScenario(), parent.childPath(name));
-        return catalogOperation(() -> {
+        return addressedMutation(group, () -> {
             stubs.createGroup(group);
             return group;
         });
@@ -324,7 +322,7 @@ public final class Catalog {
 
     public synchronized StubAddress createStub(StubGroupAddress parent, String name) {
         StubAddress stub = new StubAddress(parent.getScenario(), parent.childPath(name));
-        return catalogOperation(() -> {
+        return addressedMutation(stub, () -> {
             stubs.createStub(stub);
             return stub;
         });
@@ -364,7 +362,7 @@ public final class Catalog {
 
     private StubAddress transferStub(StubAddress from, StubGroupAddress parent, String name, boolean copy) {
         StubAddress target = new StubAddress(parent.getScenario(), parent.childPath(name));
-        return catalogOperation(() -> {
+        return addressedMutation(target, () -> {
             stubStructure.transfer(from.location(), target.location(), false, copy);
             return target;
         });
@@ -373,7 +371,7 @@ public final class Catalog {
     private StubGroupAddress transferStubGroup(StubGroupAddress from, StubGroupAddress parent, String name,
                                               boolean copy) {
         StubGroupAddress target = new StubGroupAddress(parent.getScenario(), parent.childPath(name));
-        return catalogOperation(() -> {
+        return addressedMutation(target, () -> {
             stubStructure.transfer(from, target, true, copy);
             return target;
         });
@@ -478,6 +476,15 @@ public final class Catalog {
             return operation.run();
         } catch (IOException failure) {
             throw mutationFailure(failure);
+        }
+    }
+
+    private static <T> T addressedMutation(T address, CatalogOperation<T> operation) {
+        try {
+            return catalogOperation(operation);
+        } catch (CatalogMutationException failure) {
+            failure.attachAppliedAddress(address);
+            throw failure;
         }
     }
 

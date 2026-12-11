@@ -15,7 +15,8 @@ import java.util.function.Supplier;
  * Programmatic structural operations. The owning service serializes Catalog and Runtime changes.
  * Results (including those on ScenarioException) report changed, stopRequired, stopped,
  * reactivationRequired and reactivated. A null changed flag denotes an unknown Catalog outcome.
- * A fileError on the result is independent of any Runtime failure carried by ScenarioException.
+ * A fileError or fileWarning is independent of any Runtime failure carried by ScenarioException.
+ * A fileWarning reports a confirmed change. The address, when available, identifies the result object.
  * Successful results include state; exceptions expose the final state through getState().
  */
 public final class CatalogStructure {

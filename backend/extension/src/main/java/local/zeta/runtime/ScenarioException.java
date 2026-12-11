@@ -6,13 +6,15 @@ import java.util.Map;
 
 public final class ScenarioException extends RuntimeException {
     private final ScenarioErrorCode code;
+    private final ScenarioFailurePhase phase;
     private final Map<String, Object> fileResult;
     private final Map<String, Object> state;
 
-    ScenarioException(ScenarioErrorCode code, String message, Map<String, Object> fileResult,
-                      Map<String, Object> state, Throwable cause) {
+    ScenarioException(ScenarioErrorCode code, ScenarioFailurePhase phase, String message,
+                      Map<String, Object> fileResult, Map<String, Object> state, Throwable cause) {
         super(message, cause);
         this.code = code;
+        this.phase = phase;
         this.state = state;
         this.fileResult = new LinkedHashMap<>(fileResult);
     }
@@ -21,10 +23,19 @@ public final class ScenarioException extends RuntimeException {
         return code;
     }
 
+    /** The failed phase, or null when the operation does not report a phase. */
+    public ScenarioFailurePhase getPhase() {
+        return phase;
+    }
+
     public Map<String, Object> getState() {
         return state;
     }
 
+    /**
+     * The partial file result. A fileWarning records a confirmed publication independently of this exception's cause.
+     * A present saved or changed key with a null value records an unknown outcome.
+     */
     public Map<String, Object> getFileResult() {
         return new LinkedHashMap<>(fileResult);
     }

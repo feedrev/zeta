@@ -59,7 +59,7 @@ final class StubFileChanges {
     }
 
     void rollback(Throwable failure) {
-        if (CatalogMutationException.outcomeOf(failure) == UNKNOWN) return;
+        if (CatalogMutationException.reportedOutcome(failure) == UNKNOWN) return;
         boolean incomplete = false;
         boolean restoredWithError = false;
         for (int i = moves.size() - 1; i >= 0; i--) {
@@ -76,7 +76,7 @@ final class StubFileChanges {
                 if (undoFailure != failure) failure.addSuppressed(undoFailure);
                 if (restored[0]) {
                     restoredWithError = true;
-                } else if (move.directory || CatalogMutationException.outcomeOf(undoFailure) == UNKNOWN) {
+                } else if (move.directory || CatalogMutationException.reportedOutcome(undoFailure) == UNKNOWN) {
                     throw new CatalogMutationException(WorkspaceErrorCode.ROLLBACK_FAILED, UNKNOWN,
                             "Could not confirm restoration from " + move.target + " to " + move.source, failure);
                 } else {

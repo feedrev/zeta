@@ -44,7 +44,8 @@ final class CatalogFiles {
                 publishEntry(directory, staging, target);
                 published = true;
             } catch (IOException | RuntimeException failure) {
-                if (CatalogMutationException.outcomeOf(failure) == UNCHANGED) {
+                CatalogMutationException.Outcome outcome = CatalogMutationException.reportedOutcome(failure);
+                if (outcome == null || outcome == UNCHANGED) {
                     rollbackCreation(failure, UNCHANGED, staging);
                 }
                 throw failure;
