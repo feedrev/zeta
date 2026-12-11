@@ -4,18 +4,20 @@ info:
   title: Zeta HTTP API
   version: 0.1.0
   description: |
-    В техническом окружении Catalog доступны 5 операций чтения, 23 структурные операции
-    и 2 операции сохранения документов. PUT принимает адрес в query и исходное содержимое
-    документа в теле. Заголовок Content-Encoding можно опустить или указать identity.
+    В техническом окружении Catalog доступны 5 операций чтения, 23 структурные операции,
+    2 операции сохранения документов и 3 операции управления Runtime.
+    PUT принимает адрес в query и исходное содержимое документа в теле.
+    Заголовок Content-Encoding можно опустить или указать identity.
     Размер документа ограничен ZETA_MAX_FILE_BYTES. WireMock буферизует тело до проверки.
     Серверы заданы на уровне пути или метода. GET и DELETE принимают параметры query
-    без тела, POST и PATCH принимают только один объект application/json в UTF-8
-    до 65536 байт без query. Повторные и неизвестные параметры и поля запрещены.
+    без тела. POST и PATCH не принимают query. POST /runtime/stop требует пустое тело.
+    Остальные POST и PATCH принимают один объект application/json в UTF-8 до 65536 байт.
+    Повторные и неизвестные параметры и поля запрещены.
     Значения query кодируются в UTF-8 один раз. В адресе родителя пустая строка группы
     задаёт корень. Перемещение и копирование выполняются в пределах проекта.
-    При ошибке проверяйте state и признак changed или saved. При неизвестном результате
-    перечитайте дерево или документ перед повтором. Если после публикации возникло только
-    предупреждение, сервер возвращает обычный 2xx.
+    При ошибке проверяйте state, а для файловых операций также changed или saved.
+    При неизвестном результате перечитайте дерево или документ перед повтором.
+    Если после публикации возникло только предупреждение, сервер возвращает обычный 2xx.
     Все ответы этих операций содержат Cache-Control: no-store.
 
     Остальные 18 операций относятся к штатному legacy-окружению. Для AI-агентов с MCP или
@@ -88,7 +90,7 @@ servers:
 security: []
 tags:
   - name: Catalog
-    description: Проекты, деревья, структурные операции и документы в техническом окружении Catalog.
+    description: Проекты, деревья, структурные операции, документы и Runtime в техническом окружении Catalog.
   - name: Scenarios
     description: Список/состояние, activation и stop. Общий native reset может затронуть mappings других
       native clients.
@@ -1035,6 +1037,125 @@ paths:
           $ref: '#/components/responses/CatalogStructure422'
         '500':
           $ref: '#/components/responses/CatalogStructure500'
+  /runtime:
+    servers:
+      - url: http://127.0.0.1:18083/__admin/zeta/api
+        description: Catalog dev
+      - url: http://127.0.0.1:18084/__admin/zeta/api
+        description: Catalog demo
+    parameters:
+      - $ref: '#/components/parameters/RequestOrigin'
+      - $ref: '#/components/parameters/FetchSite'
+      - $ref: '#/components/parameters/ZetaRequest'
+    get:
+      operationId: getCatalogRuntime
+      tags: [Catalog]
+      summary: Получить состояние общего Runtime
+      parameters:
+        - name: includeMappings
+          in: query
+          description: |
+            Допустимы только true и false в нижнем регистре. При true в state включается
+            installedMappings. При false или отсутствии параметра это поле опускается.
+          schema: {type: boolean, default: false}
+      responses:
+        '200':
+          description: Снимок Runtime с необязательным списком установленных mappings.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CatalogNoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [state]
+                properties:
+                  state:
+                    $ref: '#/components/schemas/CatalogRuntimeState'
+        '400':
+          $ref: '#/components/responses/Catalog400'
+        '403':
+          $ref: '#/components/responses/Catalog403'
+        '500':
+          $ref: '#/components/responses/Catalog500'
+  /runtime/activate:
+    servers:
+      - url: http://127.0.0.1:18083/__admin/zeta/api
+        description: Catalog dev
+      - url: http://127.0.0.1:18084/__admin/zeta/api
+        description: Catalog demo
+    parameters:
+      - $ref: '#/components/parameters/RequestOrigin'
+      - $ref: '#/components/parameters/FetchSite'
+      - $ref: '#/components/parameters/ZetaRequest'
+    post:
+      operationId: activateCatalogScenario
+      tags: [Catalog]
+      summary: Активировать сценарий, переключить его или активировать повторно
+      description: |
+        При ошибке подготовки (prepare) предыдущий сценарий может остаться активным.
+        При сбое снятия правил (stop) проверьте cleanupRequired. При ошибке установки
+        (apply) состояние отражает результат восстановительной очистки.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogScenarioAddress'
+      responses:
+        '200':
+          $ref: '#/components/responses/CatalogRuntimeSuccess'
+        '400':
+          $ref: '#/components/responses/CatalogRuntimeFailure'
+          description: Некорректный запрос или адрес сценария.
+        '403':
+          $ref: '#/components/responses/CatalogRuntimeFailure'
+          description: Запрос отклонён Guard или доступ к объекту запрещён.
+        '404':
+          $ref: '#/components/responses/CatalogRuntimeFailure'
+          description: При подготовке не найден сценарий или требуемый объект.
+        '409':
+          $ref: '#/components/responses/CatalogRuntimeFailure'
+          description: Конфликт типа объекта при подготовке.
+        '413':
+          $ref: '#/components/responses/CatalogStructure413'
+        '415':
+          $ref: '#/components/responses/CatalogStructure415'
+        '422':
+          $ref: '#/components/responses/CatalogRuntimeFailure'
+          description: Недопустимый mapping, повреждение объекта или превышение ограничений Catalog.
+        '500':
+          $ref: '#/components/responses/CatalogRuntimeFailure'
+          description: Внутренняя ошибка подготовки, снятия правил или установки сценария.
+  /runtime/stop:
+    servers:
+      - url: http://127.0.0.1:18083/__admin/zeta/api
+        description: Catalog dev
+      - url: http://127.0.0.1:18084/__admin/zeta/api
+        description: Catalog demo
+    parameters:
+      - $ref: '#/components/parameters/RequestOrigin'
+      - $ref: '#/components/parameters/FetchSite'
+      - $ref: '#/components/parameters/ZetaRequest'
+    post:
+      operationId: stopCatalogScenario
+      tags: [Catalog]
+      summary: Остановить сценарий или повторить очистку Runtime
+      description: |
+        Запрос без query и тела. При cleanupRequired=true повторите остановку,
+        даже если activeScenario уже равен null.
+      responses:
+        '200':
+          $ref: '#/components/responses/CatalogRuntimeSuccess'
+          description: Runtime очищен, activeScenario равен null, cleanupRequired равен false.
+        '400':
+          $ref: '#/components/responses/Catalog400'
+        '403':
+          $ref: '#/components/responses/Catalog403'
+        '500':
+          $ref: '#/components/responses/CatalogRuntimeFailure'
+          description: Сбой очистки (CLEANUP_FAILED, фаза stop) или внутренняя ошибка.
   /requests:
     parameters:
       - $ref: '#/components/parameters/RequestOrigin'
@@ -2832,7 +2953,7 @@ components:
       required: true
       schema: {type: string, const: no-store}
   schemas:
-    CatalogStructureState:
+    CatalogRuntimeState:
       type: object
       additionalProperties: false
       required: [activeScenario, cleanupRequired]
@@ -2844,6 +2965,40 @@ components:
         cleanupRequired:
           type: boolean
           description: Повторная очистка Runtime может требоваться даже при отсутствии активного сценария.
+        installedMappings:
+          type: array
+          description: |
+            Только для GET /runtime?includeMappings=true. В чистом остановленном Runtime
+            массив пуст. При cleanupRequired=true индекс может не содержать остаточные
+            правила WireMock.
+          items:
+            type: object
+            additionalProperties: false
+            required: [address, id]
+            properties:
+              address:
+                $ref: '#/components/schemas/CatalogStubAddress'
+              id: {type: string, format: uuid}
+    CatalogStructureState:
+      description: Компактный снимок Runtime для результатов операций.
+      allOf:
+        - $ref: '#/components/schemas/CatalogRuntimeState'
+        - not:
+            required: [installedMappings]
+    CatalogRuntimeFailure:
+      oneOf:
+        - $ref: '#/components/schemas/CatalogReadError'
+        - type: object
+          additionalProperties: false
+          required: [state, error]
+          properties:
+            state:
+              $ref: '#/components/schemas/CatalogStructureState'
+            error:
+              allOf:
+                - $ref: '#/components/schemas/CatalogOperationError'
+                - properties:
+                    phase: {enum: [prepare, stop, apply]}
     CatalogFileWarnings:
       type: array
       items:
@@ -4120,6 +4275,29 @@ components:
         const: '1'
       example: '1'
   responses:
+    CatalogRuntimeSuccess:
+      description: Компактный снимок Runtime после выполнения команды.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CatalogNoStore'
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [state]
+            properties:
+              state:
+                $ref: '#/components/schemas/CatalogStructureState'
+    CatalogRuntimeFailure:
+      description: При сбое команды возвращаются состояние Runtime и ошибка с фазой отказа.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/CatalogNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CatalogRuntimeFailure'
     CatalogSaved:
       description: Запись подтверждена. Возможны предупреждения FILE_PUBLICATION_WARNING.
       headers:

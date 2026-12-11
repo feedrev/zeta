@@ -3,6 +3,7 @@ package local.zeta.wiremock;
 import local.zeta.api.ZetaApi;
 import local.zeta.api.catalog.CatalogDocumentRoutes;
 import local.zeta.api.catalog.CatalogReadRoutes;
+import local.zeta.api.catalog.CatalogRuntimeRoutes;
 import local.zeta.api.catalog.CatalogStructureRoutes;
 import local.zeta.catalog.Catalog;
 import local.zeta.catalog.ScenarioAddress;
@@ -139,6 +140,7 @@ public final class ZetaExtension implements AdminApiExtension, ServeEventListene
             new CatalogReadRoutes(catalog).register(router);
             new CatalogStructureRoutes(catalogStructure()).register(router);
             new CatalogDocumentRoutes(catalog, this).register(router);
+            new CatalogRuntimeRoutes(this).register(router);
         } else {
             api.contributeAdminApiRoutes(router);
             uiRoutes.register(router);

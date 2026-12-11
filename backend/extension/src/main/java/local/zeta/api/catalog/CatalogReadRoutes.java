@@ -34,7 +34,7 @@ public final class CatalogReadRoutes {
         get(router, "/stubs/body", this::body);
     }
 
-    private static void get(Router router, String path, Function<Request, ResponseDefinition> read) {
+    static void get(Router router, String path, Function<Request, ResponseDefinition> read) {
         router.add(RequestMethod.GET, "/zeta/api" + path, (admin, event, params) -> {
             try {
                 Request request = event.getRequest();
