@@ -147,6 +147,27 @@ final class CatalogFiles {
                 "Cannot determine whether the directory moved from " + source + " to " + target, cause);
     }
 
+    static void validateOwnedDirectory(Path path) throws IOException {
+        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(path)) {
+            for (Path entry : directory) {
+                Path name = entry.getFileName();
+                Path child = path.resolve(name);
+                if (name.toString().startsWith(TEMPORARY_PREFIX)) {
+                    throw new WorkspaceException(WorkspaceErrorCode.FORBIDDEN_PATH,
+                            "Unowned temporary entry at " + child);
+                }
+                BasicFileAttributes attributes = SecureFileAccess.readAttributes(directory, name);
+                if (attributes.isDirectory()) {
+                    validateOwnedDirectory(child);
+                } else {
+                    SecureFileAccess.requireRegularFile(directory, name);
+                }
+            }
+        } catch (DirectoryIteratorException failure) {
+            throw failure.getCause();
+        }
+    }
+
     static void deleteDirectory(Path source) throws IOException {
         WorkspaceDeletion.validateTree(source);
         Path staging = source.resolveSibling(TEMPORARY_PREFIX + UUID.randomUUID());

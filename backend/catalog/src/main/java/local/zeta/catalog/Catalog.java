@@ -1,6 +1,7 @@
 package local.zeta.catalog;
 
 import local.zeta.workspace.SecureFileAccess;
+import local.zeta.workspace.WorkspaceDeletion;
 import local.zeta.workspace.WorkspaceEnvironment;
 import local.zeta.workspace.WorkspaceErrorCode;
 import local.zeta.workspace.WorkspaceException;
@@ -90,7 +91,7 @@ public final class Catalog {
 
     public synchronized ProjectAddress createProject(ProjectAddress project) {
         try {
-            CatalogFiles.firstAbsentPath(paths.responseRoot(), paths.responseBranch(ScenarioGroupAddress.root(project)));
+            CatalogFiles.firstAbsentPath(paths.responseRoot(), paths.projectResponses(project));
             CatalogFiles.publishDirectory(paths.project(project), staging -> {
                 Files.createDirectory(staging.resolve(SCENARIOS));
                 Files.createDirectory(staging.resolve(LIBRARY));
@@ -102,11 +103,68 @@ public final class Catalog {
     }
 
     public synchronized ProjectAddress renameProject(ProjectAddress project, ProjectAddress destination) {
-        throw structuralOperationPending();
+        return catalogOperation(() -> {
+            Path source = paths.project(project);
+            Path target = paths.project(destination);
+            Path responses = paths.projectResponses(project);
+            Path targetResponses = paths.projectResponses(destination);
+            boolean hasResponses = validateProject(project, source);
+            try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(root)) {
+                SecureFileAccess.requireAbsent(directory, target.getFileName());
+            }
+            CatalogFiles.firstAbsentPath(paths.responseRoot(), targetResponses);
+
+            StubFileChanges changes = new StubFileChanges();
+            try {
+                if (hasResponses) changes.moveDirectory(responses, targetResponses);
+                changes.moveDirectory(source, target);
+            } catch (IOException | RuntimeException failure) {
+                changes.rollback(failure);
+                throw failure;
+            }
+            return destination;
+        });
     }
 
     public synchronized void deleteProject(ProjectAddress project) {
-        throw structuralOperationPending();
+        catalogOperation(() -> {
+            Path source = paths.project(project);
+            Path responses = paths.projectResponses(project);
+            boolean hasResponses = validateProject(project, source);
+            WorkspaceDeletion.validateTree(source);
+            if (hasResponses) WorkspaceDeletion.validateTree(responses);
+
+            StubFileChanges changes = new StubFileChanges();
+            try {
+                changes.retireDirectory(source);
+                if (hasResponses) changes.retireDirectory(responses);
+            } catch (IOException | RuntimeException failure) {
+                changes.rollback(failure);
+                throw failure;
+            }
+            changes.cleanup(null, paths.responseRoot());
+            return null;
+        });
+    }
+
+    private boolean validateProject(ProjectAddress project, Path source) throws IOException {
+        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(root)) {
+            requireProject(directory, source.getFileName());
+            try (SecureDirectoryStream<Path> projectDirectory =
+                         directory.newDirectoryStream(source.getFileName(), LinkOption.NOFOLLOW_LINKS)) {
+                for (Path entry : projectDirectory) {
+                    String name = entry.getFileName().toString();
+                    if (!name.equals(SCENARIOS) && !name.equals(LIBRARY)) {
+                        throw new WorkspaceException(WorkspaceErrorCode.FORBIDDEN_PATH,
+                                "Unowned entry in project directory: " + source.resolve(entry.getFileName()));
+                    }
+                }
+            }
+        } catch (DirectoryIteratorException failure) {
+            throw failure.getCause();
+        }
+        CatalogFiles.validateOwnedDirectory(paths.library(project));
+        return scenarios.validateProject(project, stubs);
     }
 
     public synchronized List<ScenarioTreeEntry> listScenarioTree(ScenarioGroupAddress group) {
@@ -325,10 +383,6 @@ public final class Catalog {
             }
             throw failure;
         }
-    }
-
-    private static UnsupportedOperationException structuralOperationPending() {
-        return new UnsupportedOperationException("This structural operation is not yet available for split Catalog storage");
     }
 
     private interface CatalogOperation<T> {

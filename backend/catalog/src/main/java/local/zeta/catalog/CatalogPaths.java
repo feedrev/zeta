@@ -51,9 +51,12 @@ final class CatalogPaths {
         return root.resolve(ScenarioTree.BODY_FILES);
     }
 
+    Path projectResponses(ProjectAddress project) {
+        return Catalog.projectPath(responseRoot(), project);
+    }
+
     Path responseBranch(ScenarioGroupAddress location) {
-        Path projectResponses = Catalog.projectPath(responseRoot(), location.getProject());
-        return WorkspacePaths.targetPath(projectResponses, location.getPath(), true);
+        return WorkspacePaths.targetPath(projectResponses(location.getProject()), location.getPath(), true);
     }
 
     Path responseGroup(StubGroupAddress location) {

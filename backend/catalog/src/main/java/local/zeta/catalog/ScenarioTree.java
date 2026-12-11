@@ -210,6 +210,10 @@ final class ScenarioTree {
         }
     }
 
+    boolean validateProject(ProjectAddress project, StubWorkspace stubs) throws IOException {
+        return validateSource(ScenarioGroupAddress.root(project), GROUP, stubs, new ArrayList<>());
+    }
+
     private boolean validateSource(ScenarioGroupAddress location, ScenarioTreeEntry.Kind kind, StubWorkspace stubs,
                                    List<Path> populatedScenarios) throws IOException {
         Path source = paths.scenarioTreePath(location);
