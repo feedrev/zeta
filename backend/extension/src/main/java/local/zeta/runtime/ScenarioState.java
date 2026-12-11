@@ -1,6 +1,10 @@
 package local.zeta.runtime;
 
+import local.zeta.catalog.ScenarioAddress;
+import local.zeta.catalog.StubAddress;
+
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +17,8 @@ final class ScenarioState {
     // Only the live scenario's normal file identity index. Discarded on every stop or failure.
     private final Map<String, UUID> installed = new LinkedHashMap<>();
     private String activeScenario;
+    private ScenarioAddress activeCatalogScenario;
+    private Map<StubAddress, UUID> installedCatalogMappings = Map.of();
     private boolean cleanupRequired = true;
 
     Map<String, Object> snapshot() {
@@ -23,6 +29,18 @@ final class ScenarioState {
         state.put("installedMappings", rules);
         state.put("cleanupRequired", requiresRuntimeCleanup());
         return state;
+    }
+
+    Map<String, Object> catalogSnapshot() {
+        Map<String, Object> state = new LinkedHashMap<>();
+        state.put("activeScenario", activeCatalogScenario);
+        state.put("installedMappings", installedCatalogMappings);
+        state.put("cleanupRequired", requiresRuntimeCleanup());
+        return Collections.unmodifiableMap(state);
+    }
+
+    boolean hasActiveScenario() {
+        return activeScenario != null || activeCatalogScenario != null;
     }
 
     String activeScenario() {
@@ -37,8 +55,15 @@ final class ScenarioState {
         activeScenario = scenario;
     }
 
+    void markCatalogScenarioActive(ScenarioAddress scenario, Map<StubAddress, UUID> mappings) {
+        installedCatalogMappings = Collections.unmodifiableMap(new LinkedHashMap<>(mappings));
+        activeCatalogScenario = scenario;
+    }
+
     void clearActiveScenario() {
         activeScenario = null;
+        activeCatalogScenario = null;
+        installedCatalogMappings = Map.of();
     }
 
     boolean requiresRuntimeCleanup() {

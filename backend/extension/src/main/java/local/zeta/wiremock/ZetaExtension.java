@@ -1,6 +1,8 @@
 package local.zeta.wiremock;
 
 import local.zeta.api.ZetaApi;
+import local.zeta.catalog.Catalog;
+import local.zeta.catalog.ScenarioAddress;
 import local.zeta.ui.ZetaUiRoutes;
 import local.zeta.runtime.ZetaJournal;
 import local.zeta.runtime.ZetaService;
@@ -13,6 +15,9 @@ import com.github.tomakehurst.wiremock.extension.ServeEventListener;
 import com.github.tomakehurst.wiremock.extension.Parameters;
 import com.github.tomakehurst.wiremock.stubbing.ServeEvent;
 
+import java.util.Map;
+import java.util.Objects;
+
 /** WireMock entry point and minimal component initialization. */
 public final class ZetaExtension implements AdminApiExtension, ServeEventListener {
     private final ZetaService service;
@@ -23,10 +28,36 @@ public final class ZetaExtension implements AdminApiExtension, ServeEventListene
     public ZetaExtension(Admin admin) { this(WorkspaceService.fromEnvironment(System.getenv()), admin); }
 
     ZetaExtension(WorkspaceService workspace, Admin admin) {
+        this(workspace, null, admin);
+    }
+
+    /** Assembles a Catalog coordinator for a dedicated WireMock with disposable native mappings. */
+    static ZetaExtension forCatalog(Catalog catalog, Admin admin) {
+        return new ZetaExtension(null, Objects.requireNonNull(catalog, "catalog"), admin);
+    }
+
+    private ZetaExtension(WorkspaceService workspace, Catalog catalog, Admin admin) {
         WireMockMappingAdapter adapter = new WireMockMappingAdapter(admin);
         this.journal = new ZetaJournal();
-        this.service = new ZetaService(workspace, adapter, journal);
-        this.api = new ZetaApi(workspace, service, journal);
+        if (catalog == null) {
+            this.service = new ZetaService(workspace, adapter, journal);
+            this.api = new ZetaApi(workspace, service, journal);
+        } else {
+            this.service = ZetaService.forCatalog(catalog, adapter, journal);
+            this.api = null;
+        }
+    }
+
+    public Map<String, Object> activateCatalogScenario(ScenarioAddress scenario) {
+        return service.activateCatalogScenario(scenario);
+    }
+
+    public Map<String, Object> stopScenario() {
+        return service.stop();
+    }
+
+    public Map<String, Object> scenarioState() {
+        return service.state();
     }
 
     @Override public void beforeMatch(ServeEvent event, Parameters parameters) { journal.beforeMatch(event); }
@@ -44,7 +75,9 @@ public final class ZetaExtension implements AdminApiExtension, ServeEventListene
 
     @Override
     public void contributeAdminApiRoutes(Router router) {
-        api.contributeAdminApiRoutes(router);
-        uiRoutes.register(router);
+        if (api != null) {
+            api.contributeAdminApiRoutes(router);
+            uiRoutes.register(router);
+        }
     }
 }

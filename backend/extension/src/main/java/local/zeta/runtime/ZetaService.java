@@ -1,24 +1,31 @@
 package local.zeta.runtime;
 
+import local.zeta.catalog.Catalog;
+import local.zeta.catalog.ScenarioAddress;
+import local.zeta.catalog.StubAddress;
 import local.zeta.wiremock.mapping.MappingException;
 import local.zeta.wiremock.mapping.PreparedMapping;
+import local.zeta.wiremock.mapping.PreparedScenario;
 import local.zeta.wiremock.mapping.WireMockMappingAdapter;
 import local.zeta.wiremock.mapping.WireMockMappingPreparer;
 import local.zeta.workspace.ScenarioDeletionPlan;
 import local.zeta.workspace.ScenarioMappingBudget;
 import local.zeta.workspace.ScenarioRenamePlan;
+import local.zeta.workspace.WorkspaceException;
 import local.zeta.workspace.WorkspaceService;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Coordinates a dedicated WireMock. Lock order: service -> Workspace; Workspace never calls back.
+ * Coordinates a dedicated WireMock. Lock order: service, then Workspace or Catalog.
  */
 public final class ZetaService {
     private final WorkspaceService workspace;
+    private final Catalog catalog;
     private final WireMockMappingPreparer mappings;
     private final WireMockMappingAdapter adapter;
     private final ZetaJournal journal;
@@ -26,18 +33,27 @@ public final class ZetaService {
     private final ScenarioState scenarioState = new ScenarioState();
 
     public ZetaService(WorkspaceService workspace, WireMockMappingAdapter adapter, ZetaJournal journal) {
+        this(Objects.requireNonNull(workspace, "workspace"), null, adapter, journal);
+    }
+
+    public static ZetaService forCatalog(Catalog catalog, WireMockMappingAdapter adapter, ZetaJournal journal) {
+        return new ZetaService(null, Objects.requireNonNull(catalog, "catalog"), adapter, journal);
+    }
+
+    private ZetaService(WorkspaceService workspace, Catalog catalog, WireMockMappingAdapter adapter, ZetaJournal journal) {
         this.workspace = workspace;
+        this.catalog = catalog;
         this.mappings = new WireMockMappingPreparer();
         this.adapter = adapter;
         this.journal = journal;
     }
 
     public synchronized Map<String, Object> state() {
-        return scenarioState.snapshot();
+        return snapshot();
     }
 
     public synchronized Map<String, Object> scenarios() {
-        List<String> paths = workspace.listScenarios();
+        List<String> paths = requireWorkspace().listScenarios();
         Map<String, Object> result = scenarioState.snapshot();
         result.put("scenarios", paths);
         return result;
@@ -45,6 +61,7 @@ public final class ZetaService {
 
     public synchronized Map<String, Object> activate(String path) {
         // Validate the selected scenario before stopping; read and prepare its files only afterwards.
+        WorkspaceService workspace = requireWorkspace();
         synchronized (workspace) {
             workspace.validateScenario(path);
             String canonical = canonical(path);
@@ -69,25 +86,67 @@ public final class ZetaService {
         }
     }
 
+    public synchronized Map<String, Object> activateCatalogScenario(ScenarioAddress scenario) {
+        if (catalog == null) {
+            throw new IllegalStateException("This service was assembled for the legacy workspace");
+        }
+        synchronized (catalog) {
+            return replaceCatalogScenario(scenario);
+        }
+    }
+
+    private Map<String, Object> replaceCatalogScenario(ScenarioAddress scenario) {
+        PreparedScenario candidate;
+        try {
+            candidate = mappings.prepareScenario(catalog.readScenarioBundle(scenario));
+        } catch (MappingException error) {
+            throw failure(ScenarioErrorCode.INVALID_MAPPING, error.getMessage(), Map.of(), error);
+        } catch (WorkspaceException error) {
+            throw failure(ScenarioErrorCode.ACTIVATION_FAILED, error.getMessage(), Map.of(), error);
+        }
+
+        try {
+            clear();
+        } catch (RuntimeException error) {
+            throw cleanupFailure(error);
+        }
+
+        try {
+            scenarioState.requireRuntimeCleanup();
+            Map<StubAddress, UUID> installed = new LinkedHashMap<>();
+            for (Map.Entry<StubAddress, PreparedMapping> entry : candidate.getMappings().entrySet()) {
+                PreparedMapping rule = entry.getValue();
+                adapter.add(rule);
+                installed.put(entry.getKey(), rule.getId());
+            }
+            scenarioState.markCatalogScenarioActive(candidate.getScenario(), installed);
+            scenarioState.markRuntimeClean();
+            return snapshot();
+        } catch (RuntimeException error) {
+            throw afterFailure(ScenarioErrorCode.ACTIVATION_FAILED, Map.of(), error);
+        }
+    }
+
     public synchronized Map<String, Object> stop() {
         return stop(false);
     }
 
     private Map<String, Object> stop(boolean clearJournal) {
         try {
-            if (scenarioState.activeScenario() != null || scenarioState.requiresRuntimeCleanup()) clear();
+            if (scenarioState.hasActiveScenario() || scenarioState.requiresRuntimeCleanup()) clear();
             if (clearJournal) {
                 scenarioState.requireRuntimeCleanup();
                 adapter.resetRequests();
                 scenarioState.markRuntimeClean();
             }
         } catch (RuntimeException error) {
-            throw failure(ScenarioErrorCode.CLEANUP_FAILED, "Runtime cleanup failed; retry stop. " + error.getMessage(), Map.of(), error);
+            throw cleanupFailure(error);
         }
-        return scenarioState.snapshot();
+        return snapshot();
     }
 
     public synchronized Map<String, Object> saveScenarioFile(String path, String content) {
+        WorkspaceService workspace = requireWorkspace();
         synchronized (workspace) {
             workspace.validateContent(content);
             String scenario = workspace.findMappingScenario(path);
@@ -123,6 +182,7 @@ public final class ZetaService {
     }
 
     public synchronized void createScenarioObject(String path, String type) {
+        WorkspaceService workspace = requireWorkspace();
         synchronized (workspace) {
             workspace.validateScenarioObjectCreation(path, type);
             try {
@@ -135,6 +195,7 @@ public final class ZetaService {
     }
 
     public synchronized Map<String, Object> renameScenarioObject(String path, String newName) {
+        WorkspaceService workspace = requireWorkspace();
         synchronized (workspace) {
             ScenarioRenamePlan plan = workspace.planScenarioRename(path, newName);
             Map<String, Object> fileResult = new LinkedHashMap<>(Map.of("renamed", false, "path", plan.getSource()));
@@ -181,6 +242,7 @@ public final class ZetaService {
     }
 
     public synchronized void deleteScenarioObject(String path) {
+        WorkspaceService workspace = requireWorkspace();
         synchronized (workspace) {
             ScenarioDeletionPlan plan = workspace.planScenarioDeletion(path);
             Map<String, Object> fileResult = new LinkedHashMap<>(Map.of("deleted", false, "deletionStarted", false, "path", plan.getPath()));
@@ -207,6 +269,17 @@ public final class ZetaService {
                 throw afterFailure(ScenarioErrorCode.MAPPING_DELETE_APPLY_FAILED, fileResult, error);
             }
         }
+    }
+
+    private WorkspaceService requireWorkspace() {
+        if (workspace == null) {
+            throw new IllegalStateException("This service was assembled for Catalog");
+        }
+        return workspace;
+    }
+
+    private Map<String, Object> snapshot() {
+        return catalog == null ? scenarioState.snapshot() : scenarioState.catalogSnapshot();
     }
 
     private static String canonical(String path) {
@@ -237,6 +310,7 @@ public final class ZetaService {
      */
     private void clear() {
         scenarioState.clearActiveScenario();
+        // Catalog events remain unattributed until the journal supports Catalog addresses.
         journal.publishWithoutSources(scenarioState);
         scenarioState.clearInstalledMappings();
         scenarioState.requireRuntimeCleanup();
@@ -255,7 +329,12 @@ public final class ZetaService {
         return failure(code, message, fileResult, error);
     }
 
+    private ScenarioException cleanupFailure(RuntimeException error) {
+        return failure(ScenarioErrorCode.CLEANUP_FAILED, "Runtime cleanup failed; retry stop. " + error.getMessage(),
+                Map.of(), error);
+    }
+
     private ScenarioException failure(ScenarioErrorCode code, String message, Map<String, Object> fileResult, Throwable cause) {
-        return new ScenarioException(code, message, fileResult, scenarioState.snapshot(), cause);
+        return new ScenarioException(code, message, fileResult, snapshot(), cause);
     }
 }

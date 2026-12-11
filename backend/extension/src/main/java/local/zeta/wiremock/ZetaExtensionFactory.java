@@ -4,9 +4,12 @@ import com.github.tomakehurst.wiremock.extension.Extension;
 import com.github.tomakehurst.wiremock.extension.ExtensionFactory;
 import com.github.tomakehurst.wiremock.extension.WireMockServices;
 import local.zeta.api.common.ZetaRequestGuard;
+import local.zeta.catalog.Catalog;
 import local.zeta.workspace.WorkspaceService;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Consumer;
 
 public final class ZetaExtensionFactory implements ExtensionFactory {
     private final Map<String, String> environment;
@@ -15,6 +18,17 @@ public final class ZetaExtensionFactory implements ExtensionFactory {
 
     ZetaExtensionFactory(Map<String, String> environment) {
         this.environment = Map.copyOf(environment);
+    }
+
+    /** Supplies the Catalog extension to the caller during explicit WireMock factory registration. */
+    public static ExtensionFactory forCatalog(Catalog catalog, Consumer<ZetaExtension> onCreated) {
+        Objects.requireNonNull(catalog, "catalog");
+        Objects.requireNonNull(onCreated, "onCreated");
+        return services -> {
+            ZetaExtension extension = ZetaExtension.forCatalog(catalog, services.getAdmin());
+            onCreated.accept(extension);
+            return List.of(extension);
+        };
     }
 
     @Override
