@@ -81,7 +81,18 @@ final class StubWorkspace {
             SecureFileAccess.requireAbsent(mappings, target.getFileName());
             checkObjectSiblings(mappings, target, location, group);
         }
-        return CatalogFiles.firstAbsentPath(paths.responseRoot(), body);
+        Path bodyTarget = CatalogFiles.firstAbsentPath(paths.responseRoot(), body);
+        if (bodyTarget.equals(body)) {
+            String name = body.getFileName().toString();
+            try (SecureDirectoryStream<Path> responses = SecureFileAccess.openSecureDirectory(body.getParent())) {
+                if (group) {
+                    checkSibling(responses, siblingName(body, name + BODY_SUFFIX), false);
+                } else {
+                    checkSibling(responses, siblingName(body, withoutSuffix(name, BODY_SUFFIX)), true);
+                }
+            }
+        }
+        return bodyTarget;
     }
 
     static void checkSourceSiblings(Path source, StubGroupAddress location, boolean group) throws IOException {

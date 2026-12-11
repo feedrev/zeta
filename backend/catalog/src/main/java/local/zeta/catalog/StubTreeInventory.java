@@ -88,14 +88,17 @@ final class StubTreeInventory {
             throw damagedStub("The stub group's response directory is invalid", failure);
         }
         try (SecureDirectoryStream<Path> bodies = SecureFileAccess.openSecureDirectory(directory)) {
-            checkBodyTree(bodies, "");
+            if (countBodies(bodies, "") != stubs.size()) {
+                throw damagedStub("A stub in the group is missing its response file", null);
+            }
         } catch (DirectoryIteratorException failure) {
             throw failure.getCause();
         }
         return true;
     }
 
-    private void checkBodyTree(SecureDirectoryStream<Path> directory, String prefix) throws IOException {
+    private int countBodies(SecureDirectoryStream<Path> directory, String prefix) throws IOException {
+        int count = 0;
         for (Path child : directory) {
             Path name = child.getFileName();
             String component = name.toString();
@@ -104,13 +107,16 @@ final class StubTreeInventory {
             BasicFileAttributes attributes = SecureFileAccess.readAttributes(directory, name);
             if (attributes.isDirectory() && groups.contains(path)) {
                 try (SecureDirectoryStream<Path> nested = directory.newDirectoryStream(name, LinkOption.NOFOLLOW_LINKS)) {
-                    checkBodyTree(nested, path);
+                    count += countBodies(nested, path);
                 }
             } else if (!attributes.isRegularFile() || !path.endsWith(BODY_SUFFIX)
                     || !stubs.contains(path.substring(0, path.length() - BODY_SUFFIX.length()))) {
                 throw unexpectedEntry();
+            } else {
+                count++;
             }
         }
+        return count;
     }
 
     List<String> groups() {

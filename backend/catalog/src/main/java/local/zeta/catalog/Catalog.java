@@ -32,6 +32,7 @@ public final class Catalog {
     private final CatalogPaths paths;
     private final ScenarioTree scenarios;
     private final StubWorkspace stubs;
+    private final StubStructure stubStructure;
     private final ScenarioBundleReader bundleReader;
 
     public static Catalog fromEnvironment(Map<String, String> environment) {
@@ -55,6 +56,7 @@ public final class Catalog {
         this.paths = new CatalogPaths(this.root);
         this.scenarios = new ScenarioTree(paths);
         this.stubs = new StubWorkspace(scenarios, paths, maxFileBytes);
+        this.stubStructure = new StubStructure(stubs, paths);
         this.bundleReader = new ScenarioBundleReader(scenarios, stubs, paths,
                 WorkspaceEnvironment.maxScenarioMappings(environment),
                 WorkspaceEnvironment.maxScenarioMappingBytes(environment), WorkspaceEnvironment.maxScenarioBodyBytes(environment));
@@ -186,35 +188,59 @@ public final class Catalog {
     }
 
     public synchronized StubAddress renameStub(StubAddress stub, String name) {
-        throw structuralOperationPending();
+        return moveStub(stub, StubStructure.parentOf(stub.location()), name);
     }
 
     public synchronized StubGroupAddress renameStubGroup(StubGroupAddress group, String name) {
-        throw structuralOperationPending();
+        return moveStubGroup(group, StubStructure.parentOf(group), name);
     }
 
     public synchronized StubAddress moveStub(StubAddress stub, StubGroupAddress parent, String name) {
-        throw structuralOperationPending();
+        return transferStub(stub, parent, name, false);
     }
 
     public synchronized StubGroupAddress moveStubGroup(StubGroupAddress group, StubGroupAddress parent, String name) {
-        throw structuralOperationPending();
+        return transferStubGroup(group, parent, name, false);
     }
 
     public synchronized StubAddress copyStub(StubAddress stub, StubGroupAddress parent, String name) {
-        throw structuralOperationPending();
+        return transferStub(stub, parent, name, true);
     }
 
     public synchronized StubGroupAddress copyStubGroup(StubGroupAddress group, StubGroupAddress parent, String name) {
-        throw structuralOperationPending();
+        return transferStubGroup(group, parent, name, true);
     }
 
     public synchronized void deleteStub(StubAddress stub) {
-        throw structuralOperationPending();
+        deleteStubObject(stub.location(), false);
     }
 
     public synchronized void deleteStubGroup(StubGroupAddress group) {
-        throw structuralOperationPending();
+        deleteStubObject(group, true);
+    }
+
+    private StubAddress transferStub(StubAddress from, StubGroupAddress parent, String name, boolean copy) {
+        StubAddress target = new StubAddress(parent.getScenario(), parent.childPath(name));
+        return catalogOperation(() -> {
+            stubStructure.transfer(from.location(), target.location(), false, copy);
+            return target;
+        });
+    }
+
+    private StubGroupAddress transferStubGroup(StubGroupAddress from, StubGroupAddress parent, String name,
+                                              boolean copy) {
+        StubGroupAddress target = new StubGroupAddress(parent.getScenario(), parent.childPath(name));
+        return catalogOperation(() -> {
+            stubStructure.transfer(from, target, true, copy);
+            return target;
+        });
+    }
+
+    private void deleteStubObject(StubGroupAddress location, boolean group) {
+        catalogOperation(() -> {
+            stubStructure.delete(location, group);
+            return null;
+        });
     }
 
     public synchronized String readMapping(StubAddress stub) {

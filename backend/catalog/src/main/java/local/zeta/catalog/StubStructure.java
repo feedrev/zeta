@@ -15,8 +15,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-import static local.zeta.catalog.CatalogPaths.BODY_SUFFIX;
-import static local.zeta.catalog.CatalogPaths.MAPPING_SUFFIX;
 import static local.zeta.catalog.CatalogPaths.bodyFileName;
 
 final class StubStructure {
@@ -44,14 +42,14 @@ final class StubStructure {
         Path bodyTarget = workspace.checkDestination(mappingTarget, body, to, group);
         Set<UUID> ids = !copy && !sameScenario ? destinationIds(to.getScenario()) : null;
 
+        if (!copy) validateRetirement(source);
+
         StubFileChanges changes = new StubFileChanges();
         try {
             Path stagedMapping = changes.prepare(mappingTarget,
-                    item -> writeMappings(item, source, from, to, copy, ids));
-            if (!copy) validateRetirement(source);
+                    item -> writeMappings(item, mappingTarget, source, from, to, copy, ids));
             if (!source.stubs.isEmpty()) {
-                Path stagedBody = changes.prepare(bodyTarget, item ->
-                        writeBodies(source, item.resolve(bodyTarget.relativize(body))));
+                Path stagedBody = changes.prepare(bodyTarget, item -> writeBodies(item, bodyTarget, source, from, to));
                 changes.publish(stagedBody, bodyTarget);
             }
             changes.publish(stagedMapping, mappingTarget);
@@ -65,8 +63,10 @@ final class StubStructure {
 
     void delete(StubGroupAddress location, boolean group) throws IOException {
         Source source = inventorySource(location, group, false);
-        for (String relative : source.stubs) {
-            workspace.readStoredMapping(addressOf(location, relative), null);
+        if (group) {
+            for (String relative : source.stubs) {
+                workspace.readStoredMapping(addressOf(location, relative), null);
+            }
         }
         validateRetirement(source);
 
@@ -88,6 +88,7 @@ final class StubStructure {
     }
 
     private Source inventorySource(StubGroupAddress location, boolean group, boolean copy) throws IOException {
+        if (location.getPath().isEmpty()) throw invalidPath("The stub tree root is not an object");
         workspace.resolveScenario(location.getScenario());
         Path mapping = mappingPath(location, group);
         Path body = responsePath(location, group);
@@ -100,8 +101,10 @@ final class StubStructure {
             groups = inventory.groups();
             stubs = inventory.stubs();
             if (!inventory.checkBodyTree(body)) body = null;
+        } else {
+            workspace.readStoredMapping(addressOf(location, ""), null);
         }
-        return new Source(location.getScenario(), mapping, body, group, groups, stubs);
+        return new Source(mapping, body, group, groups, stubs);
     }
 
     private Path mappingPath(StubGroupAddress location, boolean group) {
@@ -135,7 +138,7 @@ final class StubStructure {
         return result;
     }
 
-    private void writeMappings(Path root, Source source, StubGroupAddress from, StubGroupAddress to,
+    private void writeMappings(Path root, Path target, Source source, StubGroupAddress from, StubGroupAddress to,
                                boolean copy, Set<UUID> ids) throws IOException {
         if (source.group) {
             Files.createDirectory(root);
@@ -153,20 +156,22 @@ final class StubStructure {
                 }
             }
 
-            String text = CatalogMapping.transfer(original, sourceBodyName,
-                    bodyFileName(addressOf(to, relative)), copy);
+            StubAddress destination = addressOf(to, relative);
+            String text = CatalogMapping.transfer(original, sourceBodyName, bodyFileName(destination), copy);
             workspace.validateMappingSize(text);
-            Path file = source.group ? root.resolve(relative + MAPPING_SUFFIX) : root;
+            Path file = root.resolve(target.relativize(paths.mappingFile(destination)));
             Files.writeString(file, text, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
         }
     }
 
-    private void writeBodies(Source source, Path target) throws IOException {
+    private void writeBodies(Path root, Path target, Source source, StubGroupAddress from,
+                             StubGroupAddress to) throws IOException {
         for (String relative : source.stubs) {
-            Path from = source.group ? source.body.resolve(relative + BODY_SUFFIX) : source.body;
-            Path to = source.group ? target.resolve(relative + BODY_SUFFIX) : target;
-            Files.createDirectories(to.getParent());
-            Files.write(to, workspace.readBodyFile(from), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+            Path original = paths.responseFile(addressOf(from, relative));
+            Path destination = paths.responseFile(addressOf(to, relative));
+            Path file = root.resolve(target.relativize(destination));
+            Files.createDirectories(file.getParent());
+            Files.write(file, workspace.readBodyFile(original), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
         }
     }
 
@@ -177,7 +182,7 @@ final class StubStructure {
 
     private void cleanup(StubFileChanges changes, Source source, boolean copy) {
         Path bodyParent = copy || source.body == null ? null : source.body.getParent();
-        changes.cleanup(bodyParent, paths.scenarioResponses(source.scenario));
+        changes.cleanup(bodyParent, paths.responseRoot());
     }
 
     private static StubAddress addressOf(StubGroupAddress location, String relative) {
@@ -190,16 +195,13 @@ final class StubStructure {
     }
 
     private static final class Source {
-        private final ScenarioAddress scenario;
         private final Path mapping;
         private final Path body;
         private final boolean group;
         private final List<String> groups;
         private final List<String> stubs;
 
-        private Source(ScenarioAddress scenario, Path mapping, Path body, boolean group, List<String> groups,
-                       List<String> stubs) {
-            this.scenario = scenario;
+        private Source(Path mapping, Path body, boolean group, List<String> groups, List<String> stubs) {
             this.mapping = mapping;
             this.body = body;
             this.group = group;

@@ -86,6 +86,9 @@ final class StubFileChanges {
     }
 
     private static void pruneEmptyParents(Path directory, Path root) throws IOException {
+        if (!directory.startsWith(root)) {
+            throw new IllegalArgumentException("The response cleanup path is outside the response root");
+        }
         for (Path current = directory; !current.equals(root); current = current.getParent()) {
             try (SecureDirectoryStream<Path> parent = SecureFileAccess.openSecureDirectory(current.getParent())) {
                 SecureFileAccess.requireDirectory(parent, current.getFileName());

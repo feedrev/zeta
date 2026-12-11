@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.file.DirectoryIteratorException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SecureDirectoryStream;
 import java.nio.file.attribute.BasicFileAttributes;
@@ -30,7 +31,9 @@ final class ScenarioTree {
     }
 
     Path resolveScenario(ScenarioAddress scenario) throws IOException {
-        return resolveSource(scenario.location(), SCENARIO);
+        Path source = resolveSource(scenario.location(), SCENARIO);
+        checkResponseBranch(scenario.location(), SCENARIO);
+        return source;
     }
 
     List<ScenarioTreeEntry> list(ScenarioGroupAddress group) throws IOException {
@@ -95,19 +98,51 @@ final class ScenarioTree {
             Catalog.requireProject(directory, project.getFileName());
         }
 
-        Path current = paths.scenarioTreePath(ScenarioGroupAddress.root(group.getProject()));
+        ScenarioGroupAddress currentGroup = ScenarioGroupAddress.root(group.getProject());
+        Path current = paths.scenarioTreePath(currentGroup);
         if (kindOf(current) != GROUP) {
             throw new WorkspaceException(WorkspaceErrorCode.DAMAGED_SCENARIO,
                     "The scenario tree root contains reserved scenario entries");
         }
+        checkResponseBranch(currentGroup, GROUP);
         if (group.getPath().isEmpty()) return current;
         for (String part : group.getPath().split("/")) {
-            current = current.resolve(part);
+            currentGroup = new ScenarioGroupAddress(group.getProject(), currentGroup.childPath(part));
+            current = paths.scenarioTreePath(currentGroup);
             ScenarioTreeEntry.Kind kind = kindOf(current);
             requireHealthy(kind);
             if (kind != GROUP) throw invalidPath("Cannot traverse a scenario as a group");
+            checkResponseBranch(currentGroup, GROUP);
         }
         return current;
+    }
+
+    private void checkResponseBranch(ScenarioGroupAddress location, ScenarioTreeEntry.Kind kind) throws IOException {
+        Path branch = paths.responseBranch(location);
+        Path marker = branch.getFileSystem().getPath(BODY_FILES);
+        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(branch)) {
+            if (kind == GROUP) {
+                if (SecureFileAccess.attributesIfPresent(directory, marker) != null) {
+                    throw new WorkspaceException(WorkspaceErrorCode.DAMAGED_SCENARIO,
+                            "A scenario group cannot own a response directory");
+                }
+                return;
+            }
+
+            for (Path child : directory) {
+                Path name = child.getFileName();
+                if (name.equals(marker)) {
+                    SecureFileAccess.requireDirectory(directory, name);
+                } else if (!name.toString().startsWith(CatalogFiles.TEMPORARY_PREFIX)) {
+                    throw new WorkspaceException(WorkspaceErrorCode.DAMAGED_SCENARIO,
+                            "A scenario response branch contains unexpected entries outside __files");
+                }
+            }
+        } catch (NoSuchFileException absent) {
+            // A scenario or group without bodies may have no response branch.
+        } catch (DirectoryIteratorException failure) {
+            throw failure.getCause();
+        }
     }
 
     private static List<ScenarioTreeEntry> children(Path group, String path, boolean validate) throws IOException {
