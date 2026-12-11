@@ -1,0 +1,5 @@
+# Optional override after compose.catalog.yml for Vite on loopback.
+services:
+  wiremock:
+    environment:
+      ZETA_ALLOWED_ORIGINS: "http://127.0.0.1:${ZETA_CATALOG_PORT:?Select the Catalog env file},http://127.0.0.1:${ZETA_VITE_PORT:-5173}"
