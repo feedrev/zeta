@@ -72,6 +72,7 @@ button:focus-visible, select:focus-visible {
   border-radius: 50%;
   background: var(--active-indicator);
 }
+.cleanup-required { color: #e5b567; flex-shrink: 0; }
 .active-scenario-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 .workspace {
@@ -162,7 +163,8 @@ button:focus-visible, select:focus-visible {
 }
 
 @media (max-width: 600px) {
-  .top-bar { gap: 10px; padding: 0 8px; }
+  .top-bar { gap: 6px 10px; padding: 6px 8px; flex-wrap: wrap; flex-basis: auto; }
+  .active-scenario { flex-wrap: wrap; }
   .project-label { display: none; }
   .project-picker select { width: 110px; }
 }

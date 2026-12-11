@@ -2,14 +2,6 @@ import React, { useRef, useState } from 'react';
 import { Cell, Grid, Gridline } from 'react-resizable-panels';
 import NavigationRail from './NavigationRail.jsx';
 import WorkPanel from './WorkPanel.jsx';
-import ScenarioSection from './scenarios/ScenarioSection.jsx';
-import useScenarioPanel from './scenarios/useScenarioPanel.js';
-import ResponsesSection from './responses/ResponsesSection.jsx';
-import useResponsesPanel from './responses/useResponsesPanel.js';
-import { responsesForProject } from './responses/responseModel.js';
-import HttpJournal from './journal/HttpJournal.jsx';
-import useJournalPanel from './journal/useJournalPanel.js';
-import { contentFormat, historyLabel, requestSearchContext } from './journal/journalModel.js';
 
 const columns = [
   { id: 'left', defaultSize: '50%', minSize: '20%' },
@@ -17,14 +9,7 @@ const columns = [
 ];
 const rows = [{ id: 'workspace' }];
 
-export default function Workspace({ project, demo, journal }) {
-  const leftJournal = useJournalPanel(journal.entries);
-  const rightJournal = useJournalPanel(journal.entries);
-  const leftScenario = useScenarioPanel(project, demo.documents, demo.savedDocuments, demo.saveDocument);
-  const rightScenario = useScenarioPanel(project, demo.documents, demo.savedDocuments, demo.saveDocument);
-  const responseItems = responsesForProject(project.id, demo.documents, demo.savedDocuments, demo.library);
-  const leftResponses = useResponsesPanel(project.id, responseItems, demo.saveLibraryEntry);
-  const rightResponses = useResponsesPanel(project.id, responseItems, demo.saveLibraryEntry);
+export default function Workspace() {
   const [panels, setPanels] = useState({
     left: { sectionId: 'scenarios', visible: true },
     right: { sectionId: 'journal', visible: true },
@@ -50,39 +35,9 @@ export default function Workspace({ project, demo, journal }) {
     navigation.current?.querySelector('button')?.focus();
   };
 
-  const findAnswer = (side, entry) => {
-    const opposite = side === 'left' ? 'right' : 'left';
-    const responses = opposite === 'left' ? leftResponses : rightResponses;
-    responses.startRequestSearch(requestSearchContext(entry));
-    setPanels((current) => ({ ...current, [opposite]: { sectionId: 'responses', visible: true } }));
-  };
-  const copyJournalResponse = (entry) => {
-    if (typeof entry.response?.body !== 'string') return;
-    demo.copyResponseSnapshot(project.id, {
-      name: `HTTP ${entry.status}: ${entry.method} ${entry.url}`,
-      comment: `Из журнала Runtime: ${entry.timestamp}\n${historyLabel(entry)}`,
-      content: entry.response.body, format: contentFormat(entry.response),
-    });
-  };
-
   const panel = (side) => (
     <WorkPanel side={side} sectionId={panels[side].sectionId}
-      canHide={bothVisible} onHide={() => hidePanel(side)}>
-      {panels[side].sectionId === 'scenarios' && (
-        <ScenarioSection side={side} project={project}
-          panel={side === 'left' ? leftScenario : rightScenario} activeScenario={demo.activeScenario}
-          onActivate={demo.activateScenario} onStop={demo.stopScenario} transfer={demo} />
-      )}
-      {panels[side].sectionId === 'responses' && (
-        <ResponsesSection side={side} project={project}
-          panel={side === 'left' ? leftResponses : rightResponses} demo={demo} />
-      )}
-      {panels[side].sectionId === 'journal' && (
-        <HttpJournal side={side} project={project} journal={journal}
-          panel={side === 'left' ? leftJournal : rightJournal} clipboard={demo.clipboard}
-          onFindAnswer={(entry) => findAnswer(side, entry)} onCopyResponse={copyJournalResponse} />
-      )}
-    </WorkPanel>
+      canHide={bothVisible} onHide={() => hidePanel(side)} />
   );
 
   return (
