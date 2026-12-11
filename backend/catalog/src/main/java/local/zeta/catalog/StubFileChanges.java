@@ -15,11 +15,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-/** Temporary files and reversible moves for one synchronized stub operation. */
+/** Temporary files and reversible moves for one synchronized Catalog operation. */
 final class StubFileChanges {
     private final List<Path> stagingDirectories = new ArrayList<>();
     private final List<Path> retiredSources = new ArrayList<>();
     private final List<Move> moves = new ArrayList<>();
+    private boolean uncertainDirectoryMove;
 
     Path prepare(Path target, CatalogFiles.DirectoryInitializer initializer) throws IOException {
         Path parent = target.getParent();
@@ -42,24 +43,49 @@ final class StubFileChanges {
 
     private void move(Path source, Path target) throws IOException {
         CatalogFiles.moveEntry(source, target);
-        moves.add(new Move(source, target));
+        moves.add(new Move(source, target, false));
+    }
+
+    void moveDirectory(Path source, Path target) throws IOException {
+        try {
+            CatalogFiles.moveDirectory(source, target, () -> moves.add(new Move(source, target, true)));
+        } catch (WorkspaceException failure) {
+            uncertainDirectoryMove = failure.getProblem() == WorkspaceErrorCode.ROLLBACK_FAILED;
+            throw failure;
+        }
+    }
+
+    void retireDirectory(Path source) throws IOException {
+        Path temporary = source.resolveSibling(CatalogFiles.TEMPORARY_PREFIX + UUID.randomUUID());
+        moveDirectory(source, temporary);
+        retiredSources.add(temporary);
     }
 
     void rollback(Throwable failure) {
+        if (uncertainDirectoryMove) return;
         boolean incomplete = false;
         for (int i = moves.size() - 1; i >= 0; i--) {
             Move move = moves.get(i);
             try {
-                CatalogFiles.moveEntry(move.target, move.source);
+                if (move.directory) {
+                    CatalogFiles.moveDirectory(move.target, move.source, () -> {});
+                } else {
+                    CatalogFiles.moveEntry(move.target, move.source);
+                }
             } catch (IOException | RuntimeException undoFailure) {
                 incomplete = true;
+                if (move.directory) {
+                    failure.addSuppressed(undoFailure);
+                    throw new WorkspaceException(WorkspaceErrorCode.ROLLBACK_FAILED,
+                            "Could not restore the directory from " + move.target + " to " + move.source, failure);
+                }
                 failure.addSuppressed(undoFailure);
             }
         }
         if (incomplete) {
             // Keep staging and retired paths available if any restoration failed.
             throw new WorkspaceException(WorkspaceErrorCode.ROLLBACK_FAILED,
-                    "The stub operation failed and some files could not be restored", failure);
+                    "The Catalog operation failed and some files could not be restored", failure);
         }
         CatalogFiles.rollbackCreation(failure, stagingDirectories.toArray(new Path[0]));
     }
@@ -102,7 +128,7 @@ final class StubFileChanges {
     private static WorkspaceException cleanupFailure(WorkspaceException previous, Throwable cause) {
         if (previous == null) {
             return new WorkspaceException(WorkspaceErrorCode.CLEANUP_FAILED,
-                    "The stub operation was applied, but its cleanup failed", cause);
+                    "The Catalog operation was applied, but its cleanup failed", cause);
         }
         previous.addSuppressed(cause);
         return previous;
@@ -111,10 +137,12 @@ final class StubFileChanges {
     private static final class Move {
         private final Path source;
         private final Path target;
+        private final boolean directory;
 
-        private Move(Path source, Path target) {
+        private Move(Path source, Path target, boolean directory) {
             this.source = source;
             this.target = target;
+            this.directory = directory;
         }
     }
 }

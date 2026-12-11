@@ -82,14 +82,18 @@ final class CatalogFiles {
     }
 
     static void moveDirectory(Path source, Path target) throws IOException {
-        move(source, target, true);
+        move(source, target, true, null);
+    }
+
+    static void moveDirectory(Path source, Path target, Runnable onMoved) throws IOException {
+        move(source, target, true, onMoved);
     }
 
     static void moveEntry(Path source, Path target) throws IOException {
-        move(source, target, false);
+        move(source, target, false, null);
     }
 
-    private static void move(Path source, Path target, boolean directory) throws IOException {
+    private static void move(Path source, Path target, boolean directory, Runnable onMoved) throws IOException {
         try (SecureDirectoryStream<Path> from = SecureFileAccess.openSecureDirectory(source.getParent());
              SecureDirectoryStream<Path> to = SecureFileAccess.openSecureDirectory(target.getParent())) {
             Path name = source.getFileName();
@@ -99,8 +103,48 @@ final class CatalogFiles {
                 SecureFileAccess.requireRegularFile(from, name);
             }
             SecureFileAccess.requireAbsent(to, target.getFileName());
-            from.move(name, to, target.getFileName());
+            if (onMoved == null) {
+                from.move(name, to, target.getFileName());
+            } else {
+                moveAndRecord(from, to, source, target, onMoved);
+            }
         }
+    }
+
+    private static void moveAndRecord(SecureDirectoryStream<Path> from, SecureDirectoryStream<Path> to,
+                                      Path source, Path target, Runnable onMoved) throws IOException {
+        Path sourceName = source.getFileName();
+        Path targetName = target.getFileName();
+        Object key = SecureFileAccess.readAttributes(from, sourceName).fileKey();
+        try {
+            from.move(sourceName, to, targetName);
+        } catch (IOException | RuntimeException failure) {
+            BasicFileAttributes sourceAfter;
+            BasicFileAttributes targetAfter;
+            try {
+                sourceAfter = SecureFileAccess.attributesIfPresent(from, sourceName);
+                targetAfter = SecureFileAccess.attributesIfPresent(to, targetName);
+            } catch (IOException | RuntimeException inspectionFailure) {
+                failure.addSuppressed(inspectionFailure);
+                throw uncertainMove(source, target, failure);
+            }
+            if (sourceAfter == null && matchesDirectory(key, targetAfter)) {
+                onMoved.run();
+            } else if (targetAfter != null || !matchesDirectory(key, sourceAfter)) {
+                throw uncertainMove(source, target, failure);
+            }
+            throw failure;
+        }
+        onMoved.run();
+    }
+
+    private static boolean matchesDirectory(Object key, BasicFileAttributes attributes) {
+        return key != null && attributes != null && attributes.isDirectory() && key.equals(attributes.fileKey());
+    }
+
+    private static WorkspaceException uncertainMove(Path source, Path target, Throwable cause) {
+        return new WorkspaceException(WorkspaceErrorCode.ROLLBACK_FAILED,
+                "Cannot determine whether the directory moved from " + source + " to " + target, cause);
     }
 
     static void deleteDirectory(Path source) throws IOException {
@@ -121,11 +165,21 @@ final class CatalogFiles {
         }
     }
 
+    static void stageDirectoryCopy(Path source, Path target) throws IOException {
+        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(source)) {
+            Files.createDirectory(target);
+            copyContents(directory, target);
+        }
+    }
+
     private static void copyContents(SecureDirectoryStream<Path> directory, Path target) throws IOException {
         try {
             for (Path child : directory) {
                 Path name = child.getFileName();
-                if (name.toString().startsWith(TEMPORARY_PREFIX)) continue;
+                if (name.toString().startsWith(TEMPORARY_PREFIX)) {
+                    throw new WorkspaceException(WorkspaceErrorCode.DAMAGED_SCENARIO,
+                            "Unowned temporary entry in a directory being copied: " + name);
+                }
                 Path destination = target.resolve(name);
                 BasicFileAttributes attributes = SecureFileAccess.readAttributes(directory, name);
                 if (attributes.isDirectory()) {

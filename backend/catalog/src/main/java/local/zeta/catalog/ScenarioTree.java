@@ -1,6 +1,7 @@
 package local.zeta.catalog;
 
 import local.zeta.workspace.SecureFileAccess;
+import local.zeta.workspace.WorkspaceDeletion;
 import local.zeta.workspace.WorkspaceErrorCode;
 import local.zeta.workspace.WorkspaceException;
 
@@ -14,7 +15,9 @@ import java.nio.file.SecureDirectoryStream;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static local.zeta.catalog.ScenarioTreeEntry.Kind.DAMAGED_SCENARIO;
 import static local.zeta.catalog.ScenarioTreeEntry.Kind.GROUP;
@@ -37,7 +40,7 @@ final class ScenarioTree {
     }
 
     List<ScenarioTreeEntry> list(ScenarioGroupAddress group) throws IOException {
-        return children(resolveGroup(group), group.getPath(), false);
+        return children(resolveGroup(group), group.getPath());
     }
 
     void create(ScenarioGroupAddress location, ScenarioTreeEntry.Kind kind) throws IOException {
@@ -51,7 +54,7 @@ final class ScenarioTree {
     }
 
     void transfer(ScenarioGroupAddress from, ScenarioGroupAddress to, ScenarioTreeEntry.Kind kind,
-                  boolean copy) throws IOException {
+                  boolean copy, StubWorkspace stubs) throws IOException {
         if (!from.getProject().equals(to.getProject())) {
             throw invalidPath("Scenario objects can only be transferred within a project");
         }
@@ -60,15 +63,78 @@ final class ScenarioTree {
         if (!source.equals(target) && target.startsWith(source)) {
             throw invalidPath("A group cannot be transferred into its own subtree");
         }
-        if (copy) {
-            CatalogFiles.copyDirectory(source, target);
-        } else {
-            CatalogFiles.moveDirectory(source, target);
+
+        Path sourceResponses = paths.responseBranch(from);
+        Path targetResponses = paths.responseBranch(to);
+        List<Path> populatedScenarios = new ArrayList<>();
+        boolean hasResponseBranch = validateSource(from, kind, stubs, populatedScenarios);
+
+        try (SecureDirectoryStream<Path> parent = SecureFileAccess.openSecureDirectory(target.getParent())) {
+            SecureFileAccess.requireAbsent(parent, target.getFileName());
+        }
+        Path firstAbsent = CatalogFiles.firstAbsentPath(paths.responseRoot(), targetResponses);
+
+        StubFileChanges changes = new StubFileChanges();
+        try {
+            if (copy) {
+                Path stagedMain = changes.prepare(target, item -> CatalogFiles.stageDirectoryCopy(source, item));
+                if (!populatedScenarios.isEmpty()) {
+                    Path stagedResponses = changes.prepare(firstAbsent, item -> copyResponses(
+                            item.resolve(firstAbsent.relativize(targetResponses)), sourceResponses, populatedScenarios));
+                    changes.moveDirectory(stagedResponses, firstAbsent);
+                }
+                changes.moveDirectory(stagedMain, target);
+            } else {
+                if (hasResponseBranch) {
+                    moveResponses(changes, sourceResponses, targetResponses, firstAbsent);
+                }
+                changes.moveDirectory(source, target);
+            }
+        } catch (IOException | RuntimeException failure) {
+            changes.rollback(failure);
+            throw failure;
+        }
+        changes.cleanup(!copy && hasResponseBranch ? sourceResponses.getParent() : null, paths.responseRoot());
+    }
+
+    void delete(ScenarioGroupAddress location, ScenarioTreeEntry.Kind kind, StubWorkspace stubs) throws IOException {
+        Path source = resolveSource(location, kind);
+        Path responses = paths.responseBranch(location);
+        boolean hasResponseBranch = validateSource(location, kind, stubs, new ArrayList<>());
+        WorkspaceDeletion.validateTree(source);
+        if (hasResponseBranch) WorkspaceDeletion.validateTree(responses);
+
+        StubFileChanges changes = new StubFileChanges();
+        try {
+            changes.retireDirectory(source);
+            if (hasResponseBranch) changes.retireDirectory(responses);
+        } catch (IOException | RuntimeException failure) {
+            changes.rollback(failure);
+            throw failure;
+        }
+        changes.cleanup(hasResponseBranch ? responses.getParent() : null, paths.responseRoot());
+    }
+
+    private static void copyResponses(Path target, Path source, List<Path> populatedScenarios) throws IOException {
+        for (Path scenario : populatedScenarios) {
+            Path destination = target.resolve(source.relativize(scenario));
+            Files.createDirectories(destination.getParent());
+            CatalogFiles.stageDirectoryCopy(scenario, destination);
         }
     }
 
-    void delete(ScenarioGroupAddress location, ScenarioTreeEntry.Kind kind) throws IOException {
-        CatalogFiles.deleteDirectory(resolveSource(location, kind));
+    private static void moveResponses(StubFileChanges changes, Path source, Path target, Path firstAbsent)
+            throws IOException {
+        if (firstAbsent.equals(target)) {
+            changes.moveDirectory(source, target);
+            return;
+        }
+
+        // Keep new parents in staging so rollback never removes pre-existing parents.
+        Path suffix = firstAbsent.relativize(target);
+        Path staged = changes.prepare(firstAbsent, item -> Files.createDirectories(item.resolve(suffix).getParent()));
+        changes.moveDirectory(source, staged.resolve(suffix));
+        changes.moveDirectory(staged, firstAbsent);
     }
 
     static ScenarioGroupAddress parentOf(ScenarioGroupAddress location) {
@@ -88,7 +154,6 @@ final class ScenarioTree {
         ScenarioTreeEntry.Kind kind = kindOf(source);
         requireHealthy(kind);
         if (kind != expected) throw invalidPath("Unexpected scenario tree object type");
-        if (kind == GROUP) children(source, location.getPath(), true);
         return source;
     }
 
@@ -145,34 +210,94 @@ final class ScenarioTree {
         }
     }
 
-    private static List<ScenarioTreeEntry> children(Path group, String path, boolean validate) throws IOException {
-        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(group)) {
-            return children(directory, path, validate);
+    private boolean validateSource(ScenarioGroupAddress location, ScenarioTreeEntry.Kind kind, StubWorkspace stubs,
+                                   List<Path> populatedScenarios) throws IOException {
+        Path source = paths.scenarioTreePath(location);
+        Path responses = paths.responseBranch(location);
+        Set<Path> children = new HashSet<>();
+        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(source)) {
+            for (Path entry : directory) {
+                Path name = entry.getFileName();
+                if (kind == SCENARIO && name.toString().equals(MAPPINGS)) continue;
+                if (kind != GROUP || !ProjectAddress.isValidKey(name.toString())) {
+                    throw damagedStructure("Unexpected entry in scenario tree", source.resolve(name));
+                }
+                SecureFileAccess.requireDirectory(directory, name);
+                children.add(name);
+                ScenarioGroupAddress child = new ScenarioGroupAddress(
+                        location.getProject(), location.childPath(name.toString()));
+                Path childPath = paths.scenarioTreePath(child);
+                ScenarioTreeEntry.Kind childKind = kindOf(childPath);
+                requireHealthy(childKind);
+                validateSource(child, childKind, stubs, populatedScenarios);
+            }
+        } catch (DirectoryIteratorException failure) {
+            throw failure.getCause();
+        }
+
+        if (kind == SCENARIO) {
+            ScenarioAddress scenario = new ScenarioAddress(location.getProject(), location.getPath());
+            StubTreeInventory inventory = new StubTreeInventory(false);
+            inventory.readMappings(paths.mappingsRoot(scenario));
+            inventory.checkBodyTree(paths.scenarioResponses(scenario));
+            List<String> stubPaths = inventory.stubs();
+            for (String path : stubPaths) {
+                stubs.readStoredMapping(new StubAddress(scenario, path), null);
+            }
+            if (!stubPaths.isEmpty()) populatedScenarios.add(responses);
+            children.add(responses.getFileSystem().getPath(BODY_FILES));
+        }
+
+        return validateResponseEntries(responses, children);
+    }
+
+    private static boolean validateResponseEntries(Path branch, Set<Path> expected) throws IOException {
+        SecureDirectoryStream<Path> opened;
+        try {
+            opened = SecureFileAccess.openSecureDirectory(branch);
+        } catch (NoSuchFileException absent) {
+            return false;
+        }
+        try (SecureDirectoryStream<Path> directory = opened) {
+            for (Path entry : directory) {
+                Path name = entry.getFileName();
+                if (!expected.contains(name)) {
+                    throw damagedStructure("Unowned entry in scenario response tree", branch.resolve(name));
+                }
+                SecureFileAccess.requireDirectory(directory, name);
+            }
+            return true;
         } catch (DirectoryIteratorException failure) {
             throw failure.getCause();
         }
     }
 
-    private static List<ScenarioTreeEntry> children(SecureDirectoryStream<Path> directory, String path,
-                                                      boolean validate) throws IOException {
+    private static WorkspaceException damagedStructure(String message, Path path) {
+        return new WorkspaceException(WorkspaceErrorCode.DAMAGED_SCENARIO, message + " at " + path);
+    }
+
+    private static List<ScenarioTreeEntry> children(Path group, String path) throws IOException {
+        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(group)) {
+            return children(directory, path);
+        } catch (DirectoryIteratorException failure) {
+            throw failure.getCause();
+        }
+    }
+
+    private static List<ScenarioTreeEntry> children(SecureDirectoryStream<Path> directory, String path) throws IOException {
         List<ScenarioTreeEntry> result = new ArrayList<>();
         for (Path child : directory) {
             Path name = child.getFileName();
             String component = name.toString();
-            if (component.startsWith(CatalogFiles.TEMPORARY_PREFIX)
-                    || (!validate && !ProjectAddress.isValidKey(component))) continue;
+            if (!ProjectAddress.isValidKey(component)) continue;
             BasicFileAttributes attributes = SecureFileAccess.readAttributes(directory, name);
-            if (validate && attributes.isSymbolicLink()) {
-                throw new WorkspaceException(WorkspaceErrorCode.FORBIDDEN_PATH, "Symbolic links are not allowed");
-            }
             if (!attributes.isDirectory()) continue;
 
             String relativePath = path.isEmpty() ? component : path + "/" + component;
             try (SecureDirectoryStream<Path> nested = directory.newDirectoryStream(name, LinkOption.NOFOLLOW_LINKS)) {
                 ScenarioTreeEntry.Kind kind = kindOf(nested, name);
-                if (validate) requireHealthy(kind);
-                List<ScenarioTreeEntry> entries = kind == GROUP ? children(nested, relativePath, validate) : List.of();
-                if (!validate) result.add(new ScenarioTreeEntry(relativePath, kind, entries));
+                List<ScenarioTreeEntry> entries = kind == GROUP ? children(nested, relativePath) : List.of();
+                result.add(new ScenarioTreeEntry(relativePath, kind, entries));
             }
         }
         result.sort(Comparator.comparing(ScenarioTreeEntry::getPath));

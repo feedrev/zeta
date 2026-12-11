@@ -130,37 +130,60 @@ public final class Catalog {
     }
 
     public synchronized ScenarioGroupAddress renameScenarioGroup(ScenarioGroupAddress group, String name) {
-        throw structuralOperationPending();
+        return moveScenarioGroup(group, ScenarioTree.parentOf(group), name);
     }
 
     public synchronized ScenarioAddress renameScenario(ScenarioAddress scenario, String name) {
-        throw structuralOperationPending();
+        return moveScenario(scenario, ScenarioTree.parentOf(scenario.location()), name);
     }
 
     public synchronized ScenarioGroupAddress moveScenarioGroup(ScenarioGroupAddress group, ScenarioGroupAddress parent,
                                                                String name) {
-        throw structuralOperationPending();
+        return transferScenarioGroup(group, parent, name, false);
     }
 
     public synchronized ScenarioAddress moveScenario(ScenarioAddress scenario, ScenarioGroupAddress parent, String name) {
-        throw structuralOperationPending();
+        return transferScenario(scenario, parent, name, false);
     }
 
     public synchronized ScenarioGroupAddress copyScenarioGroup(ScenarioGroupAddress group, ScenarioGroupAddress parent,
                                                                String name) {
-        throw structuralOperationPending();
+        return transferScenarioGroup(group, parent, name, true);
     }
 
     public synchronized ScenarioAddress copyScenario(ScenarioAddress scenario, ScenarioGroupAddress parent, String name) {
-        throw structuralOperationPending();
+        return transferScenario(scenario, parent, name, true);
     }
 
     public synchronized void deleteScenarioGroup(ScenarioGroupAddress group) {
-        throw structuralOperationPending();
+        catalogOperation(() -> {
+            scenarios.delete(group, GROUP, stubs);
+            return null;
+        });
     }
 
     public synchronized void deleteScenario(ScenarioAddress scenario) {
-        throw structuralOperationPending();
+        catalogOperation(() -> {
+            scenarios.delete(scenario.location(), SCENARIO, stubs);
+            return null;
+        });
+    }
+
+    private ScenarioGroupAddress transferScenarioGroup(ScenarioGroupAddress from, ScenarioGroupAddress parent,
+                                                       String name, boolean copy) {
+        ScenarioGroupAddress target = new ScenarioGroupAddress(parent.getProject(), parent.childPath(name));
+        return catalogOperation(() -> {
+            scenarios.transfer(from, target, GROUP, copy, stubs);
+            return target;
+        });
+    }
+
+    private ScenarioAddress transferScenario(ScenarioAddress from, ScenarioGroupAddress parent, String name, boolean copy) {
+        ScenarioAddress target = new ScenarioAddress(parent.getProject(), parent.childPath(name));
+        return catalogOperation(() -> {
+            scenarios.transfer(from.location(), target.location(), SCENARIO, copy, stubs);
+            return target;
+        });
     }
 
     public synchronized ScenarioBundle readScenarioBundle(ScenarioAddress scenario) {
