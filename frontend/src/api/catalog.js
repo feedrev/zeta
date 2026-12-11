@@ -11,3 +11,19 @@ export async function listProjects(signal) {
 export function createProject(project) {
   return requestJson('/projects', { method: 'POST', body: { project }, expectedStatus: 201 });
 }
+
+export async function readScenarioTree(project, signal) {
+  const { root, nodes } = await requestJson('/scenarios/tree', { query: { project }, signal });
+  if (root?.project !== project || root.scenarioGroup !== '' || !Array.isArray(nodes)) {
+    throw new Error('Некорректное дерево сценариев.');
+  }
+  return nodes;
+}
+
+export async function readStubTree({ project, scenario }, signal) {
+  const { root, nodes } = await requestJson('/stubs/tree', { query: { project, scenario }, signal });
+  if (root?.project !== project || root.scenario !== scenario || root.stubGroup !== '' || !Array.isArray(nodes)) {
+    throw new Error('Некорректное дерево заглушек.');
+  }
+  return nodes;
+}

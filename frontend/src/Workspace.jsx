@@ -2,6 +2,9 @@ import React, { useRef, useState } from 'react';
 import { Cell, Grid, Gridline } from 'react-resizable-panels';
 import NavigationRail from './NavigationRail.jsx';
 import WorkPanel from './WorkPanel.jsx';
+import ScenarioSection from './scenarios/ScenarioSection.jsx';
+import useScenarioPanel from './scenarios/useScenarioPanel.js';
+import useCatalogTrees from './scenarios/useCatalogTrees.js';
 
 const columns = [
   { id: 'left', defaultSize: '50%', minSize: '20%' },
@@ -9,7 +12,10 @@ const columns = [
 ];
 const rows = [{ id: 'workspace' }];
 
-export default function Workspace() {
+export default function Workspace({ project, activeScenario }) {
+  const trees = useCatalogTrees(project);
+  const leftScenario = useScenarioPanel(project);
+  const rightScenario = useScenarioPanel(project);
   const [panels, setPanels] = useState({
     left: { sectionId: 'scenarios', visible: true },
     right: { sectionId: 'journal', visible: true },
@@ -37,7 +43,12 @@ export default function Workspace() {
 
   const panel = (side) => (
     <WorkPanel side={side} sectionId={panels[side].sectionId}
-      canHide={bothVisible} onHide={() => hidePanel(side)} />
+      canHide={bothVisible} onHide={() => hidePanel(side)}>
+      {panels[side].sectionId === 'scenarios' && (
+        <ScenarioSection project={project} activeScenario={activeScenario} trees={trees}
+          panel={side === 'left' ? leftScenario : rightScenario} />
+      )}
+    </WorkPanel>
   );
 
   return (

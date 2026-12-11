@@ -1,78 +1,117 @@
-import React from 'react';
+import React, { useEffect, useId } from 'react';
 import Icon from '../Icons.jsx';
-import { documentId } from './demoScenarios.js';
 
-export default function ScenarioTree({ side, project, panel, activeScenario, onCopyResponse, onCopyStub, onReplaceResponse, canPasteResponse }) {
-  const renderNodes = (nodes) => nodes.map((node) => {
-    if (node.children) {
-      const expanded = !panel.collapsedFolders[node.id];
-      const childrenId = `${side}-${project.id}-folder-${node.id}`;
+function nameOf(path) {
+  return path.slice(path.lastIndexOf('/') + 1);
+}
+
+function Chevron({ expanded }) {
+  return <span className={expanded ? 'tree-chevron is-open' : 'tree-chevron'}><Icon name="chevron" /></span>;
+}
+
+function Group({ path, groupKey, panel, children }) {
+  const id = useId();
+  const expanded = !panel.collapsedGroups.has(groupKey);
+  return (
+    <li>
+      <button type="button" className="scenario-tree-row folder-row" title={path}
+        aria-expanded={expanded} aria-controls={id} onClick={() => panel.toggleGroup(groupKey)}>
+        <Chevron expanded={expanded} />
+        <Icon name="folder" /><span className="tree-label">{nameOf(path)}</span>
+      </button>
+      <ul id={id} hidden={!expanded}>{expanded && children}</ul>
+    </li>
+  );
+}
+
+function StubNodes({ nodes, panel }) {
+  if (!nodes.length) return <li className="empty-scenario">Нет заглушек</li>;
+  return nodes.map(({ kind, address, children }) => {
+    if (kind === 'GROUP') {
+      const key = JSON.stringify(['stubGroup', address.scenario, address.stubGroup]);
       return (
-        <li key={node.id}>
-          <button type="button" className="scenario-tree-row folder-row"
-            aria-expanded={expanded} aria-controls={childrenId}
-            onClick={() => panel.toggleFolder(node.id)} title={node.name}>
-            <span className={`tree-chevron${expanded ? ' is-open' : ''}`}><Icon name="chevron" /></span>
-            <Icon name="folder" /><span className="tree-label">{node.name}</span>
-          </button>
-          <ul id={childrenId} hidden={!expanded}>{renderNodes(node.children)}</ul>
-        </li>
+        <Group key={key} groupKey={key} path={address.stubGroup} panel={panel}>
+          <StubNodes nodes={children} panel={panel} />
+        </Group>
       );
     }
-
-    const selected = panel.scenarioId === node.id;
-    const expanded = Boolean(panel.expandedScenarios[node.id]);
-    const stubsId = `${side}-${project.id}-scenario-${node.id}`;
-    const active = activeScenario?.projectId === project.id && activeScenario.scenarioId === node.id;
     return (
-      <li key={node.id}>
-        <button type="button" className={`scenario-tree-row scenario-row${selected ? ' is-selected' : ''}`}
-          onClick={() => panel.toggleScenario(node.id)} aria-pressed={selected} aria-expanded={expanded} aria-controls={stubsId}
-          title={`${node.name} · Заглушек: ${node.stubs.length}${active ? ' · Активен (демо)' : ''}`}>
-          <span className={`tree-chevron${expanded ? ' is-open' : ''}`}><Icon name="chevron" /></span>
-          <Icon name="scenario" /><span className="tree-label">{node.name}</span>
-          <span className="stub-count">{node.stubs.length}</span>
-          {active && <span className="active-dot" role="img" aria-label="Активный сценарий (демо)" />}
-        </button>
-        <ul id={stubsId} className="scenario-stubs" hidden={!expanded}>
-          {!node.stubs.length && <li className="empty-scenario">Нет заглушек</li>}
-          {node.stubs.map((stub) => (
-            <li key={stub.id} className="scenario-stub">
-              <div className="stub-name" title={`${stub.name} · ${stub.method} ${stub.url}`}>
-                <span className={`protocol-badge protocol-${stub.protocol.toLowerCase()}`}>{stub.protocol}</span>
-                <span className="tree-label">{stub.name}</span>
-              </div>
-              <div className="stub-file-actions">
-                {['mapping', 'response'].map((kind) => {
-                  const id = documentId(project.id, node.id, stub.id, kind);
-                  const label = kind === 'mapping' ? 'Mapping' : 'Ответ';
-                  return (
-                    <button key={kind} type="button"
-                      className={panel.activeDocuments[kind] === id ? 'is-selected' : ''}
-                      aria-label={`Открыть ${label}: ${stub.name}`} title={`${stub.name} · ${label}`}
-                      onClick={() => panel.openDocument(id)}>
-                      <Icon name={kind === 'mapping' ? 'mapping' : 'file'} />{label}
-                      {panel.isDirty(id) && <span className="dirty-dot" aria-label="Несохранённые изменения">●</span>}
-                    </button>
-                  );
-                })}
-                <button type="button" title="Копировать сохранённый ответ в буфер Zeta" aria-label={`Копировать ответ: ${stub.name}`}
-                  onClick={() => onCopyResponse(documentId(project.id, node.id, stub.id, 'response'))}><Icon name="copy" /></button>
-                <button type="button" title="Копировать заглушку целиком: mapping и сохранённый ответ" aria-label={`Копировать заглушку: ${stub.name}`}
-                  onClick={() => onCopyStub(node.id, stub.id)}><Icon name="copyStub" /></button>
-                <button type="button" title="Заменить сохранённое тело ответа из буфера Zeta" aria-label={`Заменить ответ: ${stub.name}`}
-                  disabled={!canPasteResponse} onClick={() => onReplaceResponse(node.id, stub)}><Icon name="paste" /></button>
-              </div>
-            </li>
-          ))}
-        </ul>
+      <li key={address.stub} className="scenario-stub">
+        <div className="stub-name" title={address.stub}>
+          <Icon name="mapping" /><span className="tree-label">{nameOf(address.stub)}</span>
+        </div>
       </li>
     );
   });
+}
 
+function StubTree({ address, branch, panel, loadStubs }) {
+  useEffect(() => {
+    if (!branch) loadStubs(address);
+  }, [address, branch, loadStubs]);
+
+  if (!branch || branch.loading) {
+    return <li className="empty-scenario" role="status">Загрузка заглушек…</li>;
+  }
+  if (branch.error) {
+    return (
+      <li className="empty-scenario" role="alert">
+        {branch.error} <button type="button" className="compact-button" onClick={() => loadStubs(address)}>Повторить</button>
+      </li>
+    );
+  }
+  return <StubNodes nodes={branch.nodes} panel={panel} />;
+}
+
+function countStubs(nodes) {
+  return nodes.reduce((count, node) => count + (node.kind === 'GROUP' ? countStubs(node.children) : 1), 0);
+}
+
+function ScenarioRow({ node, panel, activeScenario, stubs, loadStubs }) {
+  const id = useId();
+  const { project, scenario } = node.address;
+  const damaged = node.kind === 'DAMAGED_SCENARIO';
+  const selected = panel.selected === scenario;
+  const expanded = !damaged && panel.expanded.has(scenario);
+  const active = activeScenario?.project === project && activeScenario.scenario === scenario;
+  const branch = stubs.get(scenario);
   return (
-    <nav className="scenario-tree" aria-label={`${project.name}: дерево сценариев`}>
-      <ul>{renderNodes(project.tree)}</ul>
-    </nav>
+    <li>
+      <button type="button" className={'scenario-tree-row scenario-row' + (selected ? ' is-selected' : '')}
+        title={scenario} disabled={damaged} aria-pressed={selected} aria-expanded={expanded}
+        aria-controls={id} onClick={() => panel.toggleScenario(scenario)}>
+        {!damaged && <Chevron expanded={expanded} />}
+        <Icon name="scenario" /><span className="tree-label">{nameOf(scenario)}</span>
+        {damaged && <span className="stub-count">Повреждён</span>}
+        {branch?.nodes && <span className="stub-count">{countStubs(branch.nodes)}</span>}
+        {active && <span className="active-dot" role="img" aria-label="Активный сценарий" />}
+      </button>
+      <ul id={id} className="scenario-stubs" hidden={!expanded}>
+        {expanded && <StubTree address={node.address} branch={branch} panel={panel} loadStubs={loadStubs} />}
+      </ul>
+    </li>
   );
+}
+
+export default function ScenarioTree({ nodes, panel, activeScenario, stubs, loadStubs }) {
+  function renderNodes(items) {
+    if (!items.length) return <li className="empty-scenario">Нет сценариев</li>;
+    return items.map(node => {
+      if (node.kind === 'GROUP') {
+        const path = node.address.scenarioGroup;
+        const key = JSON.stringify(['scenarioGroup', path]);
+        return (
+          <Group key={key} groupKey={key} path={path} panel={panel}>
+            {renderNodes(node.children)}
+          </Group>
+        );
+      }
+      return (
+        <ScenarioRow key={node.address.scenario} node={node} panel={panel}
+          activeScenario={activeScenario} stubs={stubs} loadStubs={loadStubs} />
+      );
+    });
+  }
+
+  return <ul>{renderNodes(nodes)}</ul>;
 }

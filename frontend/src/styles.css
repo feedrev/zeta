@@ -238,9 +238,10 @@ button:focus-visible, select:focus-visible {
   text-align: left;
   cursor: pointer;
 }
-.scenario-tree-row .icon { flex-shrink: 0; width: 15px; height: 15px; color: var(--text-secondary); }
+.scenario-tree-row .icon, .stub-name .icon { flex-shrink: 0; width: 15px; height: 15px; color: var(--text-secondary); }
 .scenario-tree-row.scenario-row .icon { color: #a88ac9; }
-.scenario-tree-row:hover { background: var(--hover-bg); }
+.scenario-tree-row:disabled { cursor: default; }
+.scenario-tree-row:enabled:hover { background: var(--hover-bg); }
 .scenario-tree-row.is-selected { background: var(--selected-bg); color: #dfe7f7; }
 .tree-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tree-chevron { display: flex; flex-shrink: 0; }

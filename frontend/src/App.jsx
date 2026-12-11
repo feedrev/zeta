@@ -37,7 +37,7 @@ export default function App() {
   return (
     <div className="app">
       <TopBar projects={projects} project={project} onProjectChange={setProject} runtime={runtime} />
-      <Workspace />
+      <Workspace project={project} activeScenario={runtime.data?.activeScenario} />
     </div>
   );
 }
