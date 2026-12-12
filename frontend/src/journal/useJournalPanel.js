@@ -57,7 +57,9 @@ export default function useJournalPanel(visible) {
   }, [visible]);
 
   function reload(changes = {}) {
-    patch({ listing: null, detail: null, refresh: refresh + 1, message: null, ...changes });
+    setState(current => ({
+      ...current, listing: null, detail: null, refresh: current.refresh + 1, message: null, ...changes,
+    }));
   }
 
   return {
@@ -66,6 +68,7 @@ export default function useJournalPanel(visible) {
     chooseFilter: filter => reload({ filter, offset: 0, selectedId: null }),
     goTo: offset => reload({ offset, selectedId: null }),
     refreshList: () => reload(),
+    reset: () => reload({ offset: 0, selectedId: null }),
     select: id => patch({ detail: null, selectedId: id, message: null, retry: retry + 1 }),
   };
 }

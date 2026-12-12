@@ -12,7 +12,8 @@ const columns = [
 ];
 const rows = [{ id: 'workspace' }];
 
-export default function Workspace({ project, activeScenario, trees, leftScenario, rightScenario, projectPending }) {
+export default function Workspace({ project, activeScenario, trees, leftScenario, rightScenario, projectPending,
+  onClearJournal, onJournalProjectChange }) {
   const [panels, setPanels] = useState({
     left: { sectionId: 'scenarios', visible: true },
     right: { sectionId: 'journal', visible: true },
@@ -28,6 +29,26 @@ export default function Workspace({ project, activeScenario, trees, leftScenario
   const selectSection = (side, sectionId) => {
     setPanels((current) => ({ ...current, [side]: { sectionId, visible: true } }));
   };
+
+  async function clearJournal() {
+    if (await onClearJournal()) {
+      leftJournal.reset();
+      rightJournal.reset();
+    }
+  }
+
+  function openMapping(side, address) {
+    if (address.project !== project) {
+      if (!window.confirm('Переключить обе панели на проект «' + address.project + '»? Внутренний буфер будет очищен. Открытые документы и черновики сохранятся.')) return;
+      onJournalProjectChange(address.project);
+    } else {
+      trees.retry();
+    }
+    const target = side === 'left' ? rightScenario : leftScenario;
+    const source = side === 'left' ? leftScenario : rightScenario;
+    target.revealMapping(address, source);
+    selectSection(side === 'left' ? 'right' : 'left', 'scenarios');
+  }
 
   const hidePanel = (side) => {
     const otherSide = side === 'left' ? 'right' : 'left';
@@ -48,7 +69,9 @@ export default function Workspace({ project, activeScenario, trees, leftScenario
           panel={side === 'left' ? leftScenario : rightScenario} />
       )}
       {panels[side].sectionId === 'journal' && (
-        <HttpJournal side={side} panel={side === 'left' ? leftJournal : rightJournal} />
+        <HttpJournal side={side} panel={side === 'left' ? leftJournal : rightJournal}
+          busy={side === 'left' ? leftScenario.busy : rightScenario.busy} project={project} onClear={clearJournal}
+          onOpen={address => openMapping(side, address)} />
       )}
     </WorkPanel>
   );

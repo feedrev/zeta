@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import Icon from '../Icons.jsx';
 import ContentViewer from './ContentViewer.jsx';
@@ -14,7 +14,7 @@ function sourceLabel(entry) {
   return [project, scenario, stub].join(' / ');
 }
 
-function DetailContent({ panel }) {
+function DetailContent({ panel, onOpen, busy }) {
   const { detail, tab, bodyOnly } = panel;
   if (!detail) return <p className="journal-note" role="status">Загрузка подробностей…</p>;
   if (detail.error) {
@@ -29,6 +29,11 @@ function DetailContent({ panel }) {
         <p>{data.matched ? 'Matched' : 'Unmatched'} · {sourceLabel(data)}</p>
         {data.source && !data.sourceAvailable && <p>Заглушка по историческому адресу недоступна.</p>}
         {data.mapping?.id && <p>Mapping ID · {data.mapping.id}</p>}
+        {data.matched && data.source && data.sourceAvailable === true && <>
+          <button type="button" className="compact-button" disabled={busy}
+            onClick={onOpen}>Открыть текущую заглушку</button>
+          <p>Откроется текущий mapping по историческому адресу. Снимок на момент запроса недоступен.</p>
+        </>}
       </div>
     );
   }
@@ -40,9 +45,30 @@ function DetailContent({ panel }) {
     label={labels[tab] + (bodyOnly ? ' · тело' : ' · данные')} />;
 }
 
-export default function HttpJournal({ side, panel }) {
+export default function HttpJournal({ side, panel, busy, project, onOpen, onClear }) {
   const tabButtons = useRef({});
   const data = panel.detail?.data;
+  const opening = useRef(null);
+
+  function checkSource() {
+    opening.current = { project, id: data.id, refresh: panel.refresh, retry: panel.retry + 1 };
+    panel.select(data.id);
+  }
+
+  // Reuse the detail request so selection changes and journal resets cancel navigation too.
+  useEffect(() => {
+    const request = opening.current;
+    if (!request) return;
+    if (busy || project !== request.project || panel.selectedId !== request.id ||
+        panel.refresh !== request.refresh || panel.retry !== request.retry || panel.tab !== 'mapping') {
+      opening.current = null;
+      return;
+    }
+    if (!panel.detail) return;
+    opening.current = null;
+    if (data?.matched && data.source && data.sourceAvailable) onOpen(data.source);
+  }, [busy, project, panel, data, onOpen]);
+
   const prefix = `${side}-journal`;
   const listId = `${prefix}-list`;
   const detailsId = `${prefix}-details`;
@@ -73,6 +99,8 @@ export default function HttpJournal({ side, panel }) {
           </select>
           <button type="button" className="compact-button" disabled={!panel.listing}
             onClick={panel.refreshList}>{panel.listing?.error ? 'Повторить' : 'Обновить'}</button>
+          <button type="button" className="compact-button" disabled={busy}
+            title="Очистить весь глобальный журнал" onClick={onClear}>Очистить</button>
         </div>
       </div>
       {panel.message && <p className="journal-note" role="status">{panel.message}</p>}
@@ -137,7 +165,7 @@ export default function HttpJournal({ side, panel }) {
                   </div>}
                 </>}
                 <div className="request-json-panel" id={jsonId} role="tabpanel" aria-labelledby={`${prefix}-tab-${panel.tab}`}>
-                  <DetailContent panel={panel} />
+                  <DetailContent panel={panel} onOpen={checkSource} busy={busy} />
                 </div>
               </section>
             </Panel>

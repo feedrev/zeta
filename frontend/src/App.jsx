@@ -90,7 +90,10 @@ export default function App() {
           <button type="button" className="compact-button" onClick={actions.dismiss}>Закрыть</button>
         </div>
       )}
-      <Workspace projectPending={actions.pending} project={project} activeScenario={runtime.data?.activeScenario}
+      <Workspace onClearJournal={actions.clearRequests} onJournalProjectChange={name => {
+        setProject(name);
+        projects.retry();
+      }} projectPending={actions.pending} project={project} activeScenario={runtime.data?.activeScenario}
         trees={trees} leftScenario={panelWithActions(leftScenario, rightScenario)}
         rightScenario={panelWithActions(rightScenario, leftScenario)} />
     </div>

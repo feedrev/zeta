@@ -24,3 +24,7 @@ export async function readJournalDetail(id, signal) {
   }
   return data;
 }
+
+export function clearJournal() {
+  return requestJson('/requests', { method: 'DELETE', expectedStatus: 204 });
+}

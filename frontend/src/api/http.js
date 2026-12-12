@@ -34,6 +34,7 @@ export async function requestJson(path, { method = 'GET', query, body, text, byt
   let result;
   try {
     response = await fetch(url, options);
+    if (expectedStatus === 204 && response.status === 204) return;
     if (response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() === 'application/json') {
       result = await response.json();
     }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { clearJournal } from './api/journal.js';
 import { activateScenario, isRuntimeState, stopScenario } from './api/runtime.js';
 import { containsAddress, updateAddress } from './scenarios/treeNavigation.js';
 import { createProject, deleteProject, renameProject, createTreeItem, renameTreeItem, deleteTreeItem, transferTreeItem } from './api/catalog.js';
@@ -43,6 +44,15 @@ export default function useCatalogActions({ project, projects, runtime, setProje
     }
 
     return { result, failure };
+  }
+
+  async function clearRequests() {
+    if (busy || !window.confirm('Очистить весь глобальный HTTP-журнал? Будут удалены записи всех проектов и сценариев независимо от фильтра и активного сценария.')) return false;
+    const { failure } = await sendCommand(clearJournal);
+    if (!failure) return true;
+    const unknown = failure.outcomeUnknown || failure.code === 'JOURNAL_CLEAR_FAILED';
+    setMessage(unknown ? 'Результат очистки неизвестен. Проверьте обновлённый журнал. ' + failure.message : failure.message);
+    return unknown;
   }
 
   async function changeRuntime(send) {
@@ -180,7 +190,7 @@ export default function useCatalogActions({ project, projects, runtime, setProje
   }
 
   return {
-    busy, pending, changeItem, create, rename, remove,
+    busy, pending, clearRequests, changeItem, create, rename, remove,
     runtimeBusy,
     activate: scenario => changeRuntime(() => activateScenario(project, scenario)),
     stop: () => changeRuntime(stopScenario),
