@@ -8,6 +8,8 @@ export default function ScenarioSection({ side, projectPending, project, activeS
   if (!project) return <div className="section-placeholder">Выберите проект в верхней панели.</div>;
 
   const { tree } = trees;
+  const active = activeScenario?.project === project && activeScenario.scenario === panel.selected;
+  const action = active ? 'Активировать повторно' : activeScenario ? 'Переключить' : 'Активировать';
   return (
     <div className="scenario-section">
       <div className="scenario-toolbar">
@@ -15,6 +17,10 @@ export default function ScenarioSection({ side, projectPending, project, activeS
         <span className="selected-scenario-name" title={panel.selected}>
           {panel.selected ?? 'Сценарий не выбран'}
         </span>
+        <button type="button" className="compact-button"
+          disabled={panel.busy || !panel.selected || !tree?.nodes}
+          title="Используются только сохранённые данные. Черновики останутся в редакторе."
+          onClick={() => panel.activate(panel.selected)}>{action}</button>
       </div>
       {panel.clipboard && (
         <div className="scenario-clipboard-bar">

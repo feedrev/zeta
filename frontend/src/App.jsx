@@ -68,6 +68,7 @@ export default function App() {
       ...panel,
       openDocument: (address, kind) => panel.openDocument(address, kind, other.tabs),
       changeItem: (kind, field, address) => actions.changeItem(panel, kind, field, address),
+      activate: actions.activate,
       clipboard: actions.clipboard,
       clearClipboard: actions.clearClipboard,
       busy: actions.busy,

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { activateScenario, isRuntimeState, stopScenario } from './api/runtime.js';
 import { containsAddress, updateAddress } from './scenarios/treeNavigation.js';
 import { createProject, deleteProject, renameProject, createTreeItem, renameTreeItem, deleteTreeItem, transferTreeItem } from './api/catalog.js';
 
@@ -8,7 +9,8 @@ export default function useCatalogActions({ project, projects, runtime, setProje
 
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
-  const busy = saving || pending || projects.status === 'loading' || runtime.status === 'loading';
+  const runtimeBusy = saving || pending || runtime.status === 'loading';
+  const busy = runtimeBusy || projects.status === 'loading';
 
   function refreshTree(field, source, parent) {
     if (field !== 'stub' && field !== 'stubGroup') {
@@ -26,8 +28,7 @@ export default function useCatalogActions({ project, projects, runtime, setProje
     setClipboard(address ? { ...clipboard, address } : null);
   }
 
-  async function run(kind, send, field = 'project', address, parent) {
-    if (busy) return;
+  async function sendCommand(send) {
     setPending(true);
     setMessage('');
     let result;
@@ -41,6 +42,34 @@ export default function useCatalogActions({ project, projects, runtime, setProje
       setPending(false);
     }
 
+    return { result, failure };
+  }
+
+  async function changeRuntime(send) {
+    if (runtimeBusy) return;
+    const { result, failure } = await sendCommand(send);
+    const messages = [];
+    const state = result?.state;
+    if (isRuntimeState(state)) {
+      if (failure?.outcomeUnknown) runtime.refresh(state);
+      else runtime.replace(state);
+    } else {
+      runtime.retry();
+      if (!failure || failure.outcomeUnknown) {
+        messages.push('Результат команды неизвестен. Проверьте обновлённое состояние Runtime.');
+      }
+    }
+    if (failure) {
+      messages.push(failure.message);
+      if (state?.cleanupRequired) messages.push('Повторите остановку для очистки Runtime.');
+    }
+    for (const warning of result?.warnings ?? []) messages.push(warning.message);
+    setMessage(messages.join(' '));
+  }
+
+  async function run(kind, send, field = 'project', address, parent) {
+    if (busy) return;
+    const { result, failure } = await sendCommand(send);
     const changed = result?.changed;
     const destination = result?.address?.[field];
     const unknown = failure?.outcomeUnknown || changed === null ||
@@ -151,7 +180,10 @@ export default function useCatalogActions({ project, projects, runtime, setProje
   }
 
   return {
-    busy, pending, saving, changeItem, create, rename, remove,
+    busy, pending, changeItem, create, rename, remove,
+    runtimeBusy,
+    activate: scenario => changeRuntime(() => activateScenario(project, scenario)),
+    stop: () => changeRuntime(stopScenario),
     clipboard, clearClipboard: () => setClipboard(null),
     message, dismiss: () => setMessage(''),
   };

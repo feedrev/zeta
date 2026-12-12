@@ -1,16 +1,10 @@
 import React from 'react';
 import Icon from './Icons.jsx';
 
-function RuntimeStatus({ runtime, pending }) {
+function RuntimeStatus({ runtime }) {
   if (runtime.status === 'loading' && !runtime.data) return <span>Загрузка Runtime…</span>;
   if (runtime.status === 'error') {
-    return (
-      <>
-        <span className="active-scenario-text" title={runtime.message}>Состояние Runtime неизвестно</span>
-        <button type="button" className="compact-button" disabled={pending} onClick={runtime.retry}
-          aria-label="Повторить загрузку Runtime">Повторить</button>
-      </>
-    );
+    return <span className="active-scenario-text" title={runtime.message}>Состояние Runtime неизвестно</span>;
   }
 
   const { activeScenario, cleanupRequired } = runtime.data;
@@ -30,6 +24,8 @@ function RuntimeStatus({ runtime, pending }) {
 
 export default function TopBar({ projects, project, onProjectChange, runtime, actions }) {
   const items = projects.data?.projects ?? [];
+  const refreshLabel = runtime.status === 'error' ? 'Повторить загрузку Runtime' : 'Обновить состояние Runtime';
+  const canStop = runtime.status === 'error' || runtime.data?.activeScenario || runtime.data?.cleanupRequired;
   let prompt = items.length ? 'Выберите проект' : 'Нет проектов';
   if (projects.status === 'loading') prompt = 'Загрузка…';
   if (projects.status === 'error') prompt = 'Ошибка загрузки';
@@ -59,7 +55,13 @@ export default function TopBar({ projects, project, onProjectChange, runtime, ac
           aria-label="Повторить загрузку проектов" title={projects.message}>Повторить</button>
       )}
       <div className="active-scenario" role="status">
-        <RuntimeStatus runtime={runtime} pending={actions.pending || actions.saving} />
+        <RuntimeStatus runtime={runtime} />
+        <button type="button" className="compact-button" disabled={actions.runtimeBusy || !canStop}
+          onClick={actions.stop} title="Остановить активный сценарий и очистить Runtime">Стоп</button>
+        <button type="button" className="icon-button" disabled={actions.runtimeBusy}
+          onClick={() => runtime.refresh(runtime.data)} title={refreshLabel} aria-label={refreshLabel}>
+          <Icon name="refresh" />
+        </button>
       </div>
     </header>
   );

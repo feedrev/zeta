@@ -2,6 +2,7 @@ import React from 'react';
 
 // SVG convention and the scenario/search shapes are reused from frontend-legacy.
 const shapes = {
+  refresh: <path d="M14 2v5H9M14 7a6 6 0 1 0-.5 4" />,
   copy: <><path d="M5 2h8v9H5zM2 5v9h8" /></>,
   copyStub: <><path d="M5 2h8v9H5zM2 5v9h8" /><path d="M7 5h4M7 8h4" /></>,
   paste: <><path d="M5 3H3v11h10V3h-2M5 2h6v3H5zM5 8h6M5 11h4" /></>,
