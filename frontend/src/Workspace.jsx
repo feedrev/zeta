@@ -2,6 +2,8 @@ import React, { useRef, useState } from 'react';
 import { Cell, Grid, Gridline } from 'react-resizable-panels';
 import NavigationRail from './NavigationRail.jsx';
 import WorkPanel from './WorkPanel.jsx';
+import HttpJournal from './journal/HttpJournal.jsx';
+import useJournalPanel from './journal/useJournalPanel.js';
 import ScenarioSection from './scenarios/ScenarioSection.jsx';
 
 const columns = [
@@ -15,6 +17,8 @@ export default function Workspace({ project, activeScenario, trees, leftScenario
     left: { sectionId: 'scenarios', visible: true },
     right: { sectionId: 'journal', visible: true },
   });
+  const leftJournal = useJournalPanel(panels.left.visible && panels.left.sectionId === 'journal');
+  const rightJournal = useJournalPanel(panels.right.visible && panels.right.sectionId === 'journal');
   const leftNavigation = useRef(null);
   const rightNavigation = useRef(null);
   // Keep the two-panel ratio while one panel temporarily occupies the whole space.
@@ -42,6 +46,9 @@ export default function Workspace({ project, activeScenario, trees, leftScenario
       {panels[side].sectionId === 'scenarios' && (
         <ScenarioSection side={side} projectPending={projectPending} project={project} activeScenario={activeScenario} trees={trees}
           panel={side === 'left' ? leftScenario : rightScenario} />
+      )}
+      {panels[side].sectionId === 'journal' && (
+        <HttpJournal side={side} panel={side === 'left' ? leftJournal : rightJournal} />
       )}
     </WorkPanel>
   );
