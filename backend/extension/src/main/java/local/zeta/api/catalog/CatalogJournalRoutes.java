@@ -12,7 +12,6 @@ import local.zeta.api.common.CatalogRequestBody;
 import local.zeta.api.common.CatalogRequests;
 import local.zeta.api.common.CatalogResponses;
 import local.zeta.api.common.InvalidRequestException;
-import local.zeta.api.journal.request.GetJournalRequestRequest;
 import local.zeta.runtime.InvalidJournalInputException;
 import local.zeta.runtime.JournalEntryNotFoundException;
 import local.zeta.runtime.JournalMatch;
@@ -62,7 +61,7 @@ public final class CatalogJournalRoutes {
 
     private ResponseDefinition detail(Request request, PathParams params) {
         CatalogRequests.query(request);
-        UUID id = GetJournalRequestRequest.parseId(params.get("id"));
+        UUID id = parseId(params.get("id"));
         return CatalogResponses.json(CatalogJournalJson.detail(extension.journalDetail(id)), 200);
     }
 
@@ -74,6 +73,16 @@ public final class CatalogJournalRoutes {
             return CatalogResponses.journalClearFailure(failure);
         }
         return new ResponseDefinitionBuilder().withStatus(204).withHeader("Cache-Control", "no-store").build();
+    }
+
+    private static UUID parseId(String id) {
+        try {
+            UUID uuid = UUID.fromString(id);
+            if (!uuid.toString().equalsIgnoreCase(id)) throw new IllegalArgumentException();
+            return uuid;
+        } catch (RuntimeException error) {
+            throw new InvalidJournalInputException("Invalid request UUID");
+        }
     }
 
     private static JournalMatch match(String value) {

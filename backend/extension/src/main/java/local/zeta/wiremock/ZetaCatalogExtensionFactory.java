@@ -22,7 +22,7 @@ public final class ZetaCatalogExtensionFactory implements ExtensionFactory {
         Path wireMockResponses = Path.of(services.getFiles().getPath()).toAbsolutePath();
         checkResponseAlias(catalog.responseRoot(), wireMockResponses);
         ZetaRequestGuard guard = new ZetaRequestGuard(System.getenv("ZETA_ALLOWED_ORIGINS"));
-        return List.of(ZetaExtension.forCatalog(catalog, services.getAdmin()), guard);
+        return List.of(new ZetaExtension(catalog, services.getAdmin()), guard);
     }
 
     private static void checkResponseAlias(Path catalogResponses, Path wireMockResponses) {
