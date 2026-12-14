@@ -152,7 +152,7 @@ public final class ZetaExtension implements AdminApiExtension, ServeEventListene
             new CatalogJournalRoutes(this).register(router);
         } else {
             api.contributeAdminApiRoutes(router);
-            uiRoutes.register(router);
         }
+        uiRoutes.register(router);
     }
 }

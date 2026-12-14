@@ -7,82 +7,26 @@ Backend написан на Java 11 и подключается к WireMock 3.13
 Он запускается вместе с WireMock, поэтому отдельный сервер для Zeta не нужен.
 При запуске через Docker расширение подключается автоматически.
 
-В результате сборки получается один JAR-файл, который содержит backend Zeta и готовый веб-интерфейс. Для установки достаточно подключить этот JAR к WireMock.
+## Штатная сборка и запуск
 
-## Текущая структура workspace
+Из корня репозитория выполните `make dev-up` или `make demo-up`. Адреса, команды остановки и примеры запросов приведены в [инструкции запуска](../README.md#локальный-запуск).
 
-Каждый сценарий Zeta хранится в отдельном каталоге с обязательной папкой `mappings/`, в которой находятся JSON-файлы заглушек.
-При активации сценария Zeta загружает эти заглушки в WireMock.
+`make build` собирает React через Vite, затем Maven собирает модули catalog и extension с целевой версией Java 11. Итоговый `backend/extension/target/zeta-wiremock-extension.jar` содержит Catalog, фабрику `ZetaCatalogExtensionFactory` для ServiceLoader и ресурсы `zeta/ui/`. В dev UI обслуживает Vite, поэтому образ dev не включает собранный UI. При штатной сборке действует `-Dmaven.test.skip=true`. Старые тесты требуют адаптации.
 
-Штатный запуск пока использует legacy workspace с общим каталогом `__files/`. Реализованный Java-фасад Catalog хранит тела в отдельных каталогах сценариев. Целевая схема использует собственный файл каждой заглушки под единым `catalog/__files/` и прямое чтение этого дерева через RO bind mount. Команды запуска ниже относятся к действующему legacy workspace. [Целевая структура хранилища](../docs/architecture.md#6-хранение-данных)
+## Данные
 
-## Запуск для разработки
+Проекты хранятся непосредственно под `ZETA_CATALOG_ROOT`. Для заглушки `cart` в сценарии `retail/checkout` проекта `shop` пара файлов выглядит так
 
-Нужны Docker с Linux-контейнерами, Docker Compose V2, Docker Buildx, Make и Bash
-(Linux/WSL). Java, Maven, Node.js и npm локально устанавливать не требуется.
-Все команды ниже выполняются из корня репозитория.
-
-```bash
-make dev-up
+```text
+shop/scenarios/retail/checkout/mappings/cart.json
+__files/shop/retail/checkout/__files/cart.body
 ```
 
-После запуска веб-интерфейс Zeta будет доступен по адресу http://127.0.0.1:15173/__zeta/   
-Изменения frontend применяются автоматически. После изменения Java-кода нужно повторно выполнить `make dev-up`, чтобы пересобрать и перезапустить backend.
-
-Для режима разработки используется каталог `.local/dev/`:
-
-| Режим | Сценарии | Общие ответы | Остановка |
-| --- | --- | --- | --- |
-| Разработка | `.local/dev/scenarios/` | `.local/dev/__files/` | `make dev-down` |
-
-При первом запуске необходимые каталоги создаются автоматически. Вручную ничего подготавливать не нужно.
-
-Все созданные сценарии и файлы ответов сохраняются после остановки Zeta.
-
-## Сборка JAR
-
-Для сборки Zeta выполните:
-```bash
-make build
-```
-
-Команда собирает frontend и backend в Docker, запускает Java-тесты и создаёт файл backend/extension/target/zeta-wiremock-extension.jar.
-
-Устанавливать Java, Maven и Node.js локально не требуется. Сама Zeta при сборке не запускается.
-
-Чтобы получить дополнительную копию JAR в другом каталоге:
-
-```bash
-make build OUT=./dist
-```
-
-Основной файл остаётся в `backend/extension/target/`, копия появится в
-`dist/zeta-wiremock-extension.jar`.
-
-## Тесты
-
-Для запуска основных тестов выполните:
-```bash
-make test
-```
-Команда запускает Java-тесты backend и тесты frontend в Docker. 
-Устанавливать Java, Maven и Node.js локально не требуется.
-
-Для дополнительной проверки HTTP API можно запустить отдельный скрипт:
-
-```bash
-make build OUT=./backend/extensions
-python3 backend/tests/smoke_workspace_api.py
-```
-Для этой проверки нужны Docker и Python 3.
-
-Скрипт самостоятельно запускает временные контейнеры WireMock, 
-выполняет проверки и удаляет созданное окружение. 
-Файлы рабочих окружений Zeta при этом не затрагиваются.
+В mapping указывается локальное имя `cart.body`. Каталог `shop/library/` обязателен для проекта. Корень Catalog монтируется с правом записи, тот же глобальный `__files/` доступен WireMock только для чтения. Native mappings находятся на tmpfs. Используйте отдельный корень на Linux-файловой системе и одного владельца записи. Внешние изменения выполняйте при остановленном окружении.
 
 ## Ограничения
 
-Zeta рассчитана на отдельный экземпляр WireMock. При активации сценария она заменяет все загруженные заглушки и очищает журнал запросов. Поэтому не стоит использовать этот экземпляр WireMock для заглушек, которыми Zeta не управляет.
+Zeta рассчитана на отдельный экземпляр WireMock. При активации сценария она заменяет все загруженные заглушки и сохраняет журнал запросов. Поэтому не стоит использовать этот экземпляр WireMock для заглушек, которыми Zeta не управляет.
 
 Максимальный размер одного файла по умолчанию — 2 МиБ.
 
@@ -126,15 +70,14 @@ nginx-<номер_хоста> — пример имени существующе
 └── zeta/
     ├── compose.yml
     ├── zeta-wiremock-extension.jar
-    └── workspace/
-        ├── scenarios/
+    └── catalog/
         └── __files/
 ```
 
-Создайте каталоги workspace до запуска:
+Создайте каталоги Catalog до запуска:
 
 ```bash
-mkdir -p /srv/dev/docker/zeta/workspace/scenarios /srv/dev/docker/zeta/workspace/__files
+mkdir -p /srv/dev/docker/zeta/catalog/__files
 ```
 
 ### Шаг 2. Создать Docker Compose для Zeta
@@ -145,23 +88,23 @@ services:
   wiremock:
     image: wiremock/wiremock:3.13.2
     environment:
+      ZETA_CATALOG_ROOT: /opt/zeta/catalog
       ZETA_ALLOWED_ORIGINS: "https://dev.example.test"
     volumes:
       - ./zeta-wiremock-extension.jar:/var/wiremock/extensions/zeta-wiremock-extension.jar:ro
-      - ./workspace:/opt/zeta/workspace
-      - ./workspace/__files:/home/wiremock/__files:ro
+      - ./catalog:/opt/zeta/catalog
+      - ./catalog/__files:/home/wiremock/__files:ro
     tmpfs:
       - /home/wiremock/mappings
     command:
       - --max-request-journal-entries=300
+      - --max-template-cache-entries=0
     restart: always
 ```
 
 Укажите адрес вашего dev-хоста в ZETA_ALLOWED_ORIGINS
 
-Каталог workspace/ подключается к контейнеру WireMock. Zeta по умолчанию ищет сценарии в /opt/zeta/workspace/scenarios, а файлы ответов — в /opt/zeta/workspace/__files.
-
-В приведённой конфигурации эти пути уже настроены, поэтому дополнительные переменные окружения не нужны.
+Перед запуском проверьте через `docker compose config`, что пути JAR и обоих каталогов разрешились относительно `/srv/dev/docker/zeta/`.
 
 ### Шаг 3. Подключить Zeta к основному Docker Compose
 
@@ -199,9 +142,9 @@ location ^~ /__zeta/ {
 
 ```bash
 cd /srv/dev/docker
-docker-compose config
-docker-compose up -d --no-deps zeta-wiremock-<номер_хоста>
-docker-compose exec nginx-<номер_хоста> nginx -s reload
+docker compose config
+docker compose up -d --no-deps zeta-wiremock-<номер_хоста>
+docker compose exec nginx-<номер_хоста> nginx -s reload
 ```
 
 Последняя команда перезагружает конфигурацию Nginx. Если ваш сервис Nginx называется иначе, замените `nginx-<номер_хоста>` его именем.   
@@ -221,4 +164,4 @@ http://zeta-wiremock-<номер_хоста>:8080
 
 Если хотите поручать поиск и изменение заглушек AI-агенту, можно дополнительно установить Zeta Assistant — отдельный MCP-плагин для ZCode. Инструкция по его установке находится в репозитории плагина.
 
-Разработка интерфейса: [frontend README](../frontend-legacy/README.md).
+Разработка интерфейса: [frontend README](../frontend/README.md).

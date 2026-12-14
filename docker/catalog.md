@@ -1,6 +1,6 @@
 # Технический запуск Catalog
 
-Конфигурация использует WireMock 3.13.2 и фабрику Catalog через ServiceLoader. Для dev и demo действуют отдельные проекты Compose, корни и loopback-порты.
+Для обычной работы используйте [штатный запуск](../README.md#локальный-запуск). Техническое окружение 4.8 работает отдельно. Конфигурация использует WireMock 3.13.2 и фабрику Catalog через ServiceLoader. Для dev и demo действуют отдельные проекты Compose, корни и loopback-порты.
 
 | Вариант | Корень в репозитории | WireMock |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ docker compose --env-file "docker/catalog.$variant.env" -p "zeta-catalog-$varian
   -f docker/compose.yml -f docker/compose.catalog.yml config
 ```
 
-Для запуска в этой же команде Compose замените `config` на `up -d --build`, для остановки используйте `down`. Доступен штатный native Admin WireMock. Предметный HTTP API и Web UI подключаются на этапе 5.
+Для запуска в этой же команде Compose замените `config` на `up -d --build`, для остановки используйте `down`. Доступен штатный native Admin WireMock. Предметный HTTP API доступен по `/__admin/zeta/api`. Этот образ использует стадию `runtime-dev` без встроенного Web UI.
 
 Один процесс владеет RW-доступом к корню Catalog. WireMock читает тот же `__files` через RO bind по стандартному пути. При старте фабрика проверяет совпадение каталогов и доступ на чтение. Режимы доступа задаёт Compose. RO bind ограничивает запись через путь WireMock. Компоненты общей JVM работают с правами одного процесса.
 

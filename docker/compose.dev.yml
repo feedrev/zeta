@@ -20,8 +20,18 @@ services:
     ports:
       - "127.0.0.1:${ZETA_API_PORT:-18081}:8080"
     volumes:
-      - ../.local/dev:/opt/zeta/workspace
-      - ../.local/dev/__files:/home/wiremock/__files:ro
+      - type: bind
+        source: "../.local/dev/catalog"
+        target: /opt/zeta/catalog
+        read_only: false
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "../.local/dev/catalog/__files"
+        target: /home/wiremock/__files
+        read_only: true
+        bind:
+          create_host_path: false
 
 volumes:
   zeta_node_modules:

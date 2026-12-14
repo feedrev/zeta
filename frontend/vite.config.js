@@ -5,6 +5,7 @@ import { API_BASE } from './src/api/http.js';
 const apiPrefix = API_BASE + '/';
 
 export default defineConfig({
+  base: '/__zeta/',
   plugins: [react()],
   server: {
     port: 5173,

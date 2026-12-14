@@ -14,7 +14,7 @@ import java.nio.file.Path;
 import java.nio.file.SecureDirectoryStream;
 import java.util.List;
 
-/** ServiceLoader entry point for the dedicated Catalog image. */
+/** ServiceLoader entry point for Catalog. */
 public final class ZetaCatalogExtensionFactory implements ExtensionFactory {
     @Override
     public List<Extension> create(WireMockServices services) {

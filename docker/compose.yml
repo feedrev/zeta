@@ -3,8 +3,11 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile
+    environment:
+      ZETA_CATALOG_ROOT: /opt/zeta/catalog
     # Disposable native storage: never mount Workspace scenarios here or call saveMappings.
     tmpfs:
       - /home/wiremock/mappings
     command:
       - --max-request-journal-entries=300
+      - --max-template-cache-entries=0

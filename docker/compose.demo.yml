@@ -7,8 +7,18 @@ services:
     environment:
       ZETA_ALLOWED_ORIGINS: "http://127.0.0.1:${ZETA_WEB_PORT:-18080}"
     volumes:
-      - ../.local/demo:/opt/zeta/workspace
-      - ../.local/demo/__files:/home/wiremock/__files:ro
+      - type: bind
+        source: "../.local/demo/catalog"
+        target: /opt/zeta/catalog
+        read_only: false
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "../.local/demo/catalog/__files"
+        target: /home/wiremock/__files
+        read_only: true
+        bind:
+          create_host_path: false
 
   nginx:
     image: nginx:stable-alpine

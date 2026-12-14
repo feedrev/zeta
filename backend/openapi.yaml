@@ -4,7 +4,7 @@ info:
   title: Zeta HTTP API
   version: 0.1.0
   description: |
-    В техническом окружении Catalog доступны 5 операций чтения, 18 структурных операций,
+    В штатном окружении Catalog доступны 5 операций чтения, 18 структурных операций,
     2 операции сохранения документов, 3 операции управления Runtime и 3 операции журнала.
     PUT принимает адрес в query и исходное содержимое документа в теле.
     Заголовок Content-Encoding можно опустить или указать identity.
@@ -20,7 +20,7 @@ info:
     Если после публикации возникло только предупреждение, сервер возвращает обычный 2xx.
     Все ответы этих операций содержат Cache-Control: no-store.
 
-    Остальные 15 операций относятся к штатному legacy-окружению и управляют сценариями
+    Остальные 15 операций относятся к отдельному legacy-окружению и управляют сценариями
     и файлами. Административный API предназначен для доверенного
     окружения; Zeta не реализует собственную HTTP-аутентификацию. Deployment может защищать native admin
     API отдельно. Схема не обещает uniform native WireMock/Jetty errors, транзакционность, rollback или
@@ -77,7 +77,7 @@ info:
     Java extension сам не регистрирует маршрут /__zeta/. Не добавляйте префикс повторно.
 servers:
   - url: http://127.0.0.1:8081/__admin/zeta/api
-    description: Прямой HTTP API на loopback хоста, binding локального Docker Compose.
+    description: Пример адреса legacy API. В штатных dev и demo доступны только операции Catalog.
   - url: http://wiremock:8080/__admin/zeta/api
     description: Прямой HTTP API из Docker Compose сети при доступности service wiremock.
   - url: https://{projectHost}/__zeta/api
@@ -90,7 +90,7 @@ servers:
 security: []
 tags:
   - name: Catalog
-    description: Проекты, дерево сценариев, списки заглушек, структурные операции, документы и Runtime в техническом окружении Catalog.
+    description: Проекты, дерево сценариев, списки заглушек, структурные операции, документы и Runtime в штатном окружении Catalog.
   - name: Scenarios
     description: Список/состояние, activation и stop. Общий native reset может затронуть mappings других
       native clients.
@@ -104,9 +104,9 @@ tags:
 paths:
   /projects:
     servers:
-      - url: http://127.0.0.1:18083/__admin/zeta/api
+      - url: http://127.0.0.1:18081/__admin/zeta/api
         description: Catalog dev
-      - url: http://127.0.0.1:18084/__admin/zeta/api
+      - url: http://127.0.0.1:18082/__admin/zeta/api
         description: Catalog demo
     parameters:
       - $ref: '#/components/parameters/RequestOrigin'
@@ -213,9 +213,9 @@ paths:
           $ref: '#/components/responses/CatalogStructure500'
   /scenarios/tree:
     servers:
-      - url: http://127.0.0.1:18083/__admin/zeta/api
+      - url: http://127.0.0.1:18081/__admin/zeta/api
         description: Catalog dev
-      - url: http://127.0.0.1:18084/__admin/zeta/api
+      - url: http://127.0.0.1:18082/__admin/zeta/api
         description: Catalog demo
     get:
       operationId: getScenarioTree
@@ -251,9 +251,9 @@ paths:
           $ref: '#/components/responses/Catalog500'
   /stubs/mapping:
     servers:
-      - url: http://127.0.0.1:18083/__admin/zeta/api
+      - url: http://127.0.0.1:18081/__admin/zeta/api
         description: Catalog dev
-      - url: http://127.0.0.1:18084/__admin/zeta/api
+      - url: http://127.0.0.1:18082/__admin/zeta/api
         description: Catalog demo
     parameters:
       - $ref: '#/components/parameters/RequestOrigin'
@@ -338,9 +338,9 @@ paths:
             При сбое Runtime после сохранения возможны saved=true, applied=false и error.phase=apply.
   /stubs/body:
     servers:
-      - url: http://127.0.0.1:18083/__admin/zeta/api
+      - url: http://127.0.0.1:18081/__admin/zeta/api
         description: Catalog dev
-      - url: http://127.0.0.1:18084/__admin/zeta/api
+      - url: http://127.0.0.1:18082/__admin/zeta/api
         description: Catalog demo
     parameters:
       - $ref: '#/components/parameters/RequestOrigin'
@@ -415,9 +415,9 @@ paths:
             Ошибка записи или неизвестный исход (FILE_OUTCOME_UNKNOWN, saved=null).
   /scenarios/move:
     servers:
-      - url: http://127.0.0.1:18083/__admin/zeta/api
+      - url: http://127.0.0.1:18081/__admin/zeta/api
         description: Catalog dev
-      - url: http://127.0.0.1:18084/__admin/zeta/api
+      - url: http://127.0.0.1:18082/__admin/zeta/api
         description: Catalog demo
     parameters:
       - $ref: '#/components/parameters/RequestOrigin'
@@ -454,9 +454,9 @@ paths:
           $ref: '#/components/responses/CatalogStructure500'
   /scenarios/copy:
     servers:
-      - url: http://127.0.0.1:18083/__admin/zeta/api
+      - url: http://127.0.0.1:18081/__admin/zeta/api
         description: Catalog dev
-      - url: http://127.0.0.1:18084/__admin/zeta/api
+      - url: http://127.0.0.1:18082/__admin/zeta/api
         description: Catalog demo
     parameters:
       - $ref: '#/components/parameters/RequestOrigin'
@@ -493,9 +493,9 @@ paths:
           $ref: '#/components/responses/CatalogStructure500'
   /scenario-groups:
     servers:
-      - url: http://127.0.0.1:18083/__admin/zeta/api
+      - url: http://127.0.0.1:18081/__admin/zeta/api
         description: Catalog dev
-      - url: http://127.0.0.1:18084/__admin/zeta/api
+      - url: http://127.0.0.1:18082/__admin/zeta/api
         description: Catalog demo
     parameters:
       - $ref: '#/components/parameters/RequestOrigin'
@@ -583,9 +583,9 @@ paths:
           $ref: '#/components/responses/CatalogStructure500'
   /scenario-groups/move:
     servers:
-      - url: http://127.0.0.1:18083/__admin/zeta/api
+      - url: http://127.0.0.1:18081/__admin/zeta/api
         description: Catalog dev
-      - url: http://127.0.0.1:18084/__admin/zeta/api
+      - url: http://127.0.0.1:18082/__admin/zeta/api
         description: Catalog demo
     parameters:
       - $ref: '#/components/parameters/RequestOrigin'
@@ -622,9 +622,9 @@ paths:
           $ref: '#/components/responses/CatalogStructure500'
   /scenario-groups/copy:
     servers:
-      - url: http://127.0.0.1:18083/__admin/zeta/api
+      - url: http://127.0.0.1:18081/__admin/zeta/api
         description: Catalog dev
-      - url: http://127.0.0.1:18084/__admin/zeta/api
+      - url: http://127.0.0.1:18082/__admin/zeta/api
         description: Catalog demo
     parameters:
       - $ref: '#/components/parameters/RequestOrigin'
@@ -661,9 +661,9 @@ paths:
           $ref: '#/components/responses/CatalogStructure500'
   /stubs:
     servers:
-      - url: http://127.0.0.1:18083/__admin/zeta/api
+      - url: http://127.0.0.1:18081/__admin/zeta/api
         description: Catalog dev
-      - url: http://127.0.0.1:18084/__admin/zeta/api
+      - url: http://127.0.0.1:18082/__admin/zeta/api
         description: Catalog demo
     parameters:
       - $ref: '#/components/parameters/RequestOrigin'
@@ -788,9 +788,9 @@ paths:
           $ref: '#/components/responses/CatalogStructure500'
   /stubs/move:
     servers:
-      - url: http://127.0.0.1:18083/__admin/zeta/api
+      - url: http://127.0.0.1:18081/__admin/zeta/api
         description: Catalog dev
-      - url: http://127.0.0.1:18084/__admin/zeta/api
+      - url: http://127.0.0.1:18082/__admin/zeta/api
         description: Catalog demo
     parameters:
       - $ref: '#/components/parameters/RequestOrigin'
@@ -831,9 +831,9 @@ paths:
           $ref: '#/components/responses/CatalogStructure500'
   /stubs/copy:
     servers:
-      - url: http://127.0.0.1:18083/__admin/zeta/api
+      - url: http://127.0.0.1:18081/__admin/zeta/api
         description: Catalog dev
-      - url: http://127.0.0.1:18084/__admin/zeta/api
+      - url: http://127.0.0.1:18082/__admin/zeta/api
         description: Catalog demo
     parameters:
       - $ref: '#/components/parameters/RequestOrigin'
@@ -874,9 +874,9 @@ paths:
           $ref: '#/components/responses/CatalogStructure500'
   /runtime:
     servers:
-      - url: http://127.0.0.1:18083/__admin/zeta/api
+      - url: http://127.0.0.1:18081/__admin/zeta/api
         description: Catalog dev
-      - url: http://127.0.0.1:18084/__admin/zeta/api
+      - url: http://127.0.0.1:18082/__admin/zeta/api
         description: Catalog demo
     parameters:
       - $ref: '#/components/parameters/RequestOrigin'
@@ -916,9 +916,9 @@ paths:
           $ref: '#/components/responses/Catalog500'
   /runtime/activate:
     servers:
-      - url: http://127.0.0.1:18083/__admin/zeta/api
+      - url: http://127.0.0.1:18081/__admin/zeta/api
         description: Catalog dev
-      - url: http://127.0.0.1:18084/__admin/zeta/api
+      - url: http://127.0.0.1:18082/__admin/zeta/api
         description: Catalog demo
     parameters:
       - $ref: '#/components/parameters/RequestOrigin'
@@ -965,9 +965,9 @@ paths:
           description: Внутренняя ошибка подготовки, снятия правил или установки сценария.
   /runtime/stop:
     servers:
-      - url: http://127.0.0.1:18083/__admin/zeta/api
+      - url: http://127.0.0.1:18081/__admin/zeta/api
         description: Catalog dev
-      - url: http://127.0.0.1:18084/__admin/zeta/api
+      - url: http://127.0.0.1:18082/__admin/zeta/api
         description: Catalog demo
     parameters:
       - $ref: '#/components/parameters/RequestOrigin'
@@ -993,9 +993,9 @@ paths:
           description: Сбой очистки (CLEANUP_FAILED, фаза stop) или внутренняя ошибка.
   /requests:
     servers:
-      - url: http://127.0.0.1:18083/__admin/zeta/api
+      - url: http://127.0.0.1:18081/__admin/zeta/api
         description: Catalog dev
-      - url: http://127.0.0.1:18084/__admin/zeta/api
+      - url: http://127.0.0.1:18082/__admin/zeta/api
         description: Catalog demo
     parameters:
       - $ref: '#/components/parameters/RequestOrigin'
@@ -1086,9 +1086,9 @@ paths:
                           phase: {const: journal}
   /requests/{id}:
     servers:
-      - url: http://127.0.0.1:18083/__admin/zeta/api
+      - url: http://127.0.0.1:18081/__admin/zeta/api
         description: Catalog dev
-      - url: http://127.0.0.1:18084/__admin/zeta/api
+      - url: http://127.0.0.1:18082/__admin/zeta/api
         description: Catalog demo
     parameters:
       - $ref: '#/components/parameters/RequestOrigin'
@@ -1195,9 +1195,9 @@ paths:
           $ref: '#/components/responses/FilesystemInternalError'
     post:
       servers:
-        - url: http://127.0.0.1:18083/__admin/zeta/api
+        - url: http://127.0.0.1:18081/__admin/zeta/api
           description: Catalog dev
-        - url: http://127.0.0.1:18084/__admin/zeta/api
+        - url: http://127.0.0.1:18082/__admin/zeta/api
           description: Catalog demo
       operationId: createCatalogScenario
       tags: [Catalog]
@@ -1229,9 +1229,9 @@ paths:
           $ref: '#/components/responses/CatalogStructure500'
     patch:
       servers:
-        - url: http://127.0.0.1:18083/__admin/zeta/api
+        - url: http://127.0.0.1:18081/__admin/zeta/api
           description: Catalog dev
-        - url: http://127.0.0.1:18084/__admin/zeta/api
+        - url: http://127.0.0.1:18082/__admin/zeta/api
           description: Catalog demo
       operationId: renameCatalogScenario
       tags: [Catalog]
@@ -1263,9 +1263,9 @@ paths:
           $ref: '#/components/responses/CatalogStructure500'
     delete:
       servers:
-        - url: http://127.0.0.1:18083/__admin/zeta/api
+        - url: http://127.0.0.1:18081/__admin/zeta/api
           description: Catalog dev
-        - url: http://127.0.0.1:18084/__admin/zeta/api
+        - url: http://127.0.0.1:18082/__admin/zeta/api
           description: Catalog demo
       operationId: deleteCatalogScenario
       tags: [Catalog]

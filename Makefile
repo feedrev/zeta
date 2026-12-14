@@ -19,7 +19,7 @@ build:
 
 # Keep the same relative-path base for Compose and delegated Bake builds.
 dev-up:
-	mkdir -p .local/dev/scenarios .local/dev/__files
+	bash docker/init-catalog.sh local-dev
 	cd docker && docker compose -p zeta-dev \
 		-f compose.yml \
 		-f compose.dev.yml \
@@ -32,7 +32,7 @@ dev-down:
 		down
 
 demo-up:
-	mkdir -p .local/demo/scenarios .local/demo/__files
+	bash docker/init-catalog.sh local-demo
 	cd docker && docker compose -p zeta-standalone \
 		-f compose.yml \
 		-f compose.demo.yml \
@@ -47,7 +47,7 @@ demo-down:
 test:
 	docker build --no-cache \
 		-f docker/Dockerfile \
-		--target backend-dev \
+		--build-arg SKIP_TESTS=false --target backend-dev \
 		.
 	cd docker && docker compose -p zeta-test \
 		-f compose.yml \

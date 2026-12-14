@@ -1,13 +1,9 @@
 services:
   wiremock:
     build:
-      target: runtime-catalog
+      target: runtime-dev
     environment:
-      ZETA_CATALOG_ROOT: /opt/zeta/catalog
       ZETA_ALLOWED_ORIGINS: "http://127.0.0.1:${ZETA_CATALOG_PORT:?Select the Catalog dev or demo env file}"
-    command:
-      - --max-request-journal-entries=300
-      - --max-template-cache-entries=0
     ports:
       - "127.0.0.1:${ZETA_CATALOG_PORT:?Select the Catalog dev or demo env file}:8080"
     volumes:
