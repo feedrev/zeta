@@ -4,9 +4,9 @@ import com.github.tomakehurst.wiremock.common.Errors;
 import com.github.tomakehurst.wiremock.common.Json;
 import com.github.tomakehurst.wiremock.common.JsonException;
 import com.github.tomakehurst.wiremock.stubbing.StubMapping;
-import local.zeta.catalog.ScenarioAddress;
+import local.zeta.catalog.address.ScenarioAddress;
 import local.zeta.catalog.ScenarioBundle;
-import local.zeta.catalog.StubAddress;
+import local.zeta.catalog.address.StubAddress;
 import local.zeta.catalog.mapping.CatalogMapping;
 import local.zeta.workspace.WorkspaceException;
 

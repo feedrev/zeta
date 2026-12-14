@@ -7,9 +7,9 @@ import com.github.tomakehurst.wiremock.http.ResponseDefinition;
 import local.zeta.api.common.CatalogAddresses;
 import local.zeta.api.common.CatalogResponses;
 import local.zeta.catalog.Catalog;
-import local.zeta.catalog.ProjectAddress;
-import local.zeta.catalog.ScenarioAddress;
-import local.zeta.catalog.ScenarioGroupAddress;
+import local.zeta.catalog.address.ProjectAddress;
+import local.zeta.catalog.address.ScenarioAddress;
+import local.zeta.catalog.address.ScenarioGroupAddress;
 import local.zeta.catalog.ScenarioTreeEntry;
 
 import java.util.List;

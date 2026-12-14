@@ -1,5 +1,10 @@
 package local.zeta.catalog;
 
+import local.zeta.catalog.address.ProjectAddress;
+import local.zeta.catalog.address.ScenarioAddress;
+import local.zeta.catalog.address.ScenarioGroupAddress;
+import local.zeta.catalog.address.StubAddress;
+import local.zeta.naming.CatalogNames;
 import local.zeta.workspace.SecureFileAccess;
 import local.zeta.workspace.WorkspaceDeletion;
 import local.zeta.workspace.WorkspaceEnvironment;
@@ -24,11 +29,11 @@ import java.util.Objects;
 
 import static local.zeta.catalog.ScenarioTreeEntry.Kind.GROUP;
 import static local.zeta.catalog.ScenarioTreeEntry.Kind.SCENARIO;
+import static local.zeta.naming.CatalogNames.LIBRARY;
+import static local.zeta.naming.CatalogNames.SCENARIOS;
 
 /** Operations for a dedicated root managed by one Catalog instance. */
 public final class Catalog {
-    static final String SCENARIOS = "scenarios";
-    static final String LIBRARY = "library";
     private final Path root;
     private final CatalogPaths paths;
     private final ScenarioTree scenarios;
@@ -86,7 +91,7 @@ public final class Catalog {
             for (Path entry : directory) {
                 Path name = entry.getFileName();
                 String key = name.toString();
-                if (ProjectAddress.isValidKey(key) && isProject(directory, name)) {
+                if (CatalogNames.isValidSegment(key) && isProject(directory, name)) {
                     projects.add(new ProjectAddress(key));
                 }
             }
@@ -220,11 +225,11 @@ public final class Catalog {
     }
 
     public synchronized ScenarioGroupAddress renameScenarioGroup(ScenarioGroupAddress group, String name) {
-        return moveScenarioGroup(group, ScenarioTree.parentOf(group), name);
+        return moveScenarioGroup(group, group.parent(), name);
     }
 
     public synchronized ScenarioAddress renameScenario(ScenarioAddress scenario, String name) {
-        return moveScenario(scenario, ScenarioTree.parentOf(scenario.location()), name);
+        return moveScenario(scenario, scenario.location().parent(), name);
     }
 
     public synchronized ScenarioGroupAddress moveScenarioGroup(ScenarioGroupAddress group, ScenarioGroupAddress parent,
@@ -260,11 +265,11 @@ public final class Catalog {
     }
 
     public synchronized void validateScenarioGroupRename(ScenarioGroupAddress group, String name) {
-        validateScenarioGroupMove(group, ScenarioTree.parentOf(group), name);
+        validateScenarioGroupMove(group, group.parent(), name);
     }
 
     public synchronized void validateScenarioRename(ScenarioAddress scenario, String name) {
-        validateScenarioMove(scenario, ScenarioTree.parentOf(scenario.location()), name);
+        validateScenarioMove(scenario, scenario.location().parent(), name);
     }
 
     public synchronized void validateScenarioGroupMove(ScenarioGroupAddress group, ScenarioGroupAddress parent,

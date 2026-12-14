@@ -1,7 +1,7 @@
 package local.zeta.wiremock.mapping;
 
-import local.zeta.catalog.ScenarioAddress;
-import local.zeta.catalog.StubAddress;
+import local.zeta.catalog.address.ScenarioAddress;
+import local.zeta.catalog.address.StubAddress;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;

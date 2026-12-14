@@ -1,5 +1,8 @@
 package local.zeta.catalog;
 
+import local.zeta.catalog.address.ScenarioAddress;
+import local.zeta.catalog.address.StubAddress;
+
 import java.util.List;
 
 /** Immutable scenario description with references to the permanent response files. */

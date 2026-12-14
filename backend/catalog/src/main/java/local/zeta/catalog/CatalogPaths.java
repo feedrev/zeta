@@ -1,20 +1,28 @@
 package local.zeta.catalog;
 
+import local.zeta.catalog.address.ProjectAddress;
+import local.zeta.catalog.address.ScenarioAddress;
+import local.zeta.catalog.address.ScenarioGroupAddress;
+import local.zeta.catalog.address.StubAddress;
 import local.zeta.workspace.SecureFileAccess;
-import local.zeta.workspace.WorkspacePaths;
 import local.zeta.workspace.WorkspaceErrorCode;
 import local.zeta.workspace.WorkspaceException;
+import local.zeta.workspace.WorkspacePaths;
 
 import java.io.IOException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SecureDirectoryStream;
 
+import static local.zeta.naming.CatalogNames.BODY_FILES;
+import static local.zeta.naming.CatalogNames.BODY_SUFFIX;
+import static local.zeta.naming.CatalogNames.LIBRARY;
+import static local.zeta.naming.CatalogNames.MAPPINGS;
+import static local.zeta.naming.CatalogNames.MAPPING_SUFFIX;
+import static local.zeta.naming.CatalogNames.SCENARIOS;
+
 /** Computes paths for the split Catalog layout without resolving filesystem entries. */
 final class CatalogPaths {
-    static final String MAPPING_SUFFIX = ".json";
-    static final String BODY_SUFFIX = ".body";
-
     private final Path root;
 
     CatalogPaths(Path root) {
@@ -26,11 +34,11 @@ final class CatalogPaths {
     }
 
     Path library(ProjectAddress project) {
-        return project(project).resolve(Catalog.LIBRARY);
+        return project(project).resolve(LIBRARY);
     }
 
     Path scenarioTreePath(ScenarioGroupAddress location) {
-        Path scenariosRoot = project(location.getProject()).resolve(Catalog.SCENARIOS);
+        Path scenariosRoot = project(location.getProject()).resolve(SCENARIOS);
         return WorkspacePaths.targetPath(scenariosRoot, location.getPath(), true);
     }
 
@@ -39,11 +47,11 @@ final class CatalogPaths {
     }
 
     Path mappingsRoot(ScenarioAddress scenario) {
-        return scenario(scenario).resolve(ScenarioTree.MAPPINGS);
+        return scenario(scenario).resolve(MAPPINGS);
     }
 
     Path responseRoot() {
-        return root.resolve(ScenarioTree.BODY_FILES);
+        return root.resolve(BODY_FILES);
     }
 
     Path projectResponses(ProjectAddress project) {
@@ -81,6 +89,6 @@ final class CatalogPaths {
     }
 
     Path scenarioResponses(ScenarioAddress scenario) {
-        return responseBranch(scenario.location()).resolve(ScenarioTree.BODY_FILES);
+        return responseBranch(scenario.location()).resolve(BODY_FILES);
     }
 }

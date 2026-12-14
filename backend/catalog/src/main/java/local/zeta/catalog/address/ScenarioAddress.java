@@ -1,4 +1,4 @@
-package local.zeta.catalog;
+package local.zeta.catalog.address;
 
 import local.zeta.workspace.WorkspaceErrorCode;
 import local.zeta.workspace.WorkspaceException;
@@ -23,7 +23,7 @@ public final class ScenarioAddress {
         return location.getPath();
     }
 
-    ScenarioGroupAddress location() {
+    public ScenarioGroupAddress location() {
         return location;
     }
 

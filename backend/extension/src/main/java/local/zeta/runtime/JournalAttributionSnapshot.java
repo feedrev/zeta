@@ -1,6 +1,6 @@
 package local.zeta.runtime;
 
-import local.zeta.catalog.StubAddress;
+import local.zeta.catalog.address.StubAddress;
 
 import java.util.Map;
 import java.util.UUID;

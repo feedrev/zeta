@@ -1,5 +1,6 @@
-package local.zeta.catalog;
+package local.zeta.catalog.address;
 
+import local.zeta.naming.CatalogNames;
 import local.zeta.workspace.WorkspaceErrorCode;
 import local.zeta.workspace.WorkspaceException;
 
@@ -30,13 +31,21 @@ public final class ScenarioGroupAddress {
         return path;
     }
 
-    static void requireName(String name) {
-        if (!ProjectAddress.isValidKey(name)) {
+    private static void requireName(String name) {
+        if (!CatalogNames.isValidSegment(name)) {
             throw new WorkspaceException(WorkspaceErrorCode.INVALID_PATH, "Invalid scenario tree name");
         }
     }
 
-    String childPath(String name) {
+    public ScenarioGroupAddress parent() {
+        if (path.isEmpty()) {
+            throw new WorkspaceException(WorkspaceErrorCode.INVALID_PATH, "The scenario tree root is not an object");
+        }
+        int separator = path.lastIndexOf('/');
+        return new ScenarioGroupAddress(project, separator < 0 ? "" : path.substring(0, separator));
+    }
+
+    public String childPath(String name) {
         requireName(name);
         return path.isEmpty() ? name : path + "/" + name;
     }

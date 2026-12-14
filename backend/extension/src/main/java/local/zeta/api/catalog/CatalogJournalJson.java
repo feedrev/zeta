@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import local.zeta.api.common.CatalogAddresses;
-import local.zeta.catalog.StubAddress;
+import local.zeta.catalog.address.StubAddress;
 
 import java.util.List;
 import java.util.Map;

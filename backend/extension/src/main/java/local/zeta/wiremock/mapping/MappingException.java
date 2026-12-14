@@ -1,6 +1,6 @@
 package local.zeta.wiremock.mapping;
 
-import local.zeta.catalog.StubAddress;
+import local.zeta.catalog.address.StubAddress;
 
 public class MappingException extends RuntimeException {
     private final StubAddress stubAddress;

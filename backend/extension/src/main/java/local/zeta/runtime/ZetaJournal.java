@@ -1,8 +1,8 @@
 package local.zeta.runtime;
 
-import local.zeta.catalog.ProjectAddress;
-import local.zeta.catalog.ScenarioAddress;
-import local.zeta.catalog.StubAddress;
+import local.zeta.catalog.address.ProjectAddress;
+import local.zeta.catalog.address.ScenarioAddress;
+import local.zeta.catalog.address.StubAddress;
 import local.zeta.runtime.sanitization.JournalDataSanitizer;
 import local.zeta.workspace.WorkspaceException;
 import com.github.tomakehurst.wiremock.core.Admin;

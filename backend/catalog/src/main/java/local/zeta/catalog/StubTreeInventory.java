@@ -1,5 +1,6 @@
 package local.zeta.catalog;
 
+import local.zeta.naming.CatalogNames;
 import local.zeta.workspace.SecureFileAccess;
 import local.zeta.workspace.WorkspaceErrorCode;
 import local.zeta.workspace.WorkspaceException;
@@ -15,9 +16,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
-import static local.zeta.catalog.CatalogPaths.BODY_SUFFIX;
-import static local.zeta.catalog.CatalogPaths.MAPPING_SUFFIX;
 import static local.zeta.catalog.StubWorkspace.damagedStub;
+import static local.zeta.naming.CatalogNames.BODY_SUFFIX;
+import static local.zeta.naming.CatalogNames.MAPPING_SUFFIX;
+import static local.zeta.naming.CatalogNames.TEMPORARY_PREFIX;
 
 /** Strict inventory for scenario bundles and operations on whole scenarios. */
 final class StubTreeInventory {
@@ -76,12 +78,12 @@ final class StubTreeInventory {
 
     private String fileStem(SecureDirectoryStream<Path> directory, Path file, String suffix) throws IOException {
         String name = file.toString();
-        if (ignoreTemporary && name.startsWith(CatalogFiles.TEMPORARY_PREFIX)) return null;
+        if (ignoreTemporary && name.startsWith(TEMPORARY_PREFIX)) return null;
         BasicFileAttributes attributes = SecureFileAccess.readAttributes(directory, file);
         if (!attributes.isRegularFile()) throw damagedStub("Expected a regular file in a flat scenario", null);
         if (!name.endsWith(suffix)) throw damagedStub("Unexpected file in a scenario", null);
         String stem = name.substring(0, name.length() - suffix.length());
-        if (!ProjectAddress.isValidKey(stem)) throw damagedStub("Invalid stub name in a scenario", null);
+        if (!CatalogNames.isValidSegment(stem)) throw damagedStub("Invalid stub name in a scenario", null);
         return stem;
     }
 }

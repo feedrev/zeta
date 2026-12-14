@@ -3,10 +3,10 @@ package local.zeta.api.common;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import local.zeta.catalog.ProjectAddress;
-import local.zeta.catalog.ScenarioAddress;
-import local.zeta.catalog.ScenarioGroupAddress;
-import local.zeta.catalog.StubAddress;
+import local.zeta.catalog.address.ProjectAddress;
+import local.zeta.catalog.address.ScenarioAddress;
+import local.zeta.catalog.address.ScenarioGroupAddress;
+import local.zeta.catalog.address.StubAddress;
 
 import java.util.Map;
 import java.util.UUID;

@@ -1,5 +1,6 @@
-package local.zeta.catalog;
+package local.zeta.catalog.address;
 
+import local.zeta.naming.CatalogNames;
 import local.zeta.workspace.WorkspaceErrorCode;
 import local.zeta.workspace.WorkspaceException;
 
@@ -11,7 +12,7 @@ public final class StubAddress {
 
     public StubAddress(ScenarioAddress scenario, String name) {
         this.scenario = Objects.requireNonNull(scenario, "scenario");
-        if (!ProjectAddress.isValidKey(name)) {
+        if (!CatalogNames.isValidSegment(name)) {
             throw new WorkspaceException(WorkspaceErrorCode.INVALID_PATH, "Invalid stub name");
         }
         this.name = name;

@@ -1,5 +1,10 @@
 package local.zeta.catalog;
 
+import local.zeta.catalog.address.ProjectAddress;
+import local.zeta.catalog.address.ScenarioAddress;
+import local.zeta.catalog.address.ScenarioGroupAddress;
+import local.zeta.catalog.address.StubAddress;
+import local.zeta.naming.CatalogNames;
 import local.zeta.workspace.SecureFileAccess;
 import local.zeta.workspace.WorkspaceDeletion;
 import local.zeta.workspace.WorkspaceErrorCode;
@@ -22,11 +27,12 @@ import java.util.Set;
 import static local.zeta.catalog.ScenarioTreeEntry.Kind.DAMAGED_SCENARIO;
 import static local.zeta.catalog.ScenarioTreeEntry.Kind.GROUP;
 import static local.zeta.catalog.ScenarioTreeEntry.Kind.SCENARIO;
+import static local.zeta.naming.CatalogNames.BODY_FILES;
+import static local.zeta.naming.CatalogNames.MAPPINGS;
+import static local.zeta.naming.CatalogNames.TEMPORARY_PREFIX;
 
 /** Resolves scenario objects and applies the same layout rules to reads and mutations. */
 final class ScenarioTree {
-    static final String MAPPINGS = "mappings";
-    static final String BODY_FILES = "__files";
     private final CatalogPaths paths;
 
     ScenarioTree(CatalogPaths paths) {
@@ -159,15 +165,8 @@ final class ScenarioTree {
         changes.moveDirectory(staged, firstAbsent);
     }
 
-    static ScenarioGroupAddress parentOf(ScenarioGroupAddress location) {
-        String path = location.getPath();
-        if (path.isEmpty()) throw invalidPath("The scenario tree root is not an object");
-        int separator = path.lastIndexOf('/');
-        return new ScenarioGroupAddress(location.getProject(), separator < 0 ? "" : path.substring(0, separator));
-    }
-
     private Path resolveDestination(ScenarioGroupAddress location) throws IOException {
-        resolveGroup(parentOf(location));
+        resolveGroup(location.parent());
         return paths.scenarioTreePath(location);
     }
 
@@ -220,7 +219,7 @@ final class ScenarioTree {
                 Path name = child.getFileName();
                 if (name.equals(marker)) {
                     SecureFileAccess.requireDirectory(directory, name);
-                } else if (!name.toString().startsWith(CatalogFiles.TEMPORARY_PREFIX)) {
+                } else if (!name.toString().startsWith(TEMPORARY_PREFIX)) {
                     throw new WorkspaceException(WorkspaceErrorCode.DAMAGED_SCENARIO,
                             "A scenario response branch contains unexpected entries outside __files");
                 }
@@ -245,7 +244,7 @@ final class ScenarioTree {
             for (Path entry : directory) {
                 Path name = entry.getFileName();
                 if (kind == SCENARIO && name.toString().equals(MAPPINGS)) continue;
-                if (kind != GROUP || !ProjectAddress.isValidKey(name.toString())) {
+                if (kind != GROUP || !CatalogNames.isValidSegment(name.toString())) {
                     throw damagedStructure("Unexpected entry in scenario tree", source.resolve(name));
                 }
                 SecureFileAccess.requireDirectory(directory, name);
@@ -313,7 +312,7 @@ final class ScenarioTree {
         for (Path child : directory) {
             Path name = child.getFileName();
             String component = name.toString();
-            if (!ProjectAddress.isValidKey(component)) continue;
+            if (!CatalogNames.isValidSegment(component)) continue;
             BasicFileAttributes attributes = SecureFileAccess.readAttributes(directory, name);
             if (!attributes.isDirectory()) continue;
 

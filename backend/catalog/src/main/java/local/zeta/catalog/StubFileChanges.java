@@ -18,6 +18,7 @@ import java.util.UUID;
 import static local.zeta.catalog.CatalogMutationException.Outcome.APPLIED;
 import static local.zeta.catalog.CatalogMutationException.Outcome.UNCHANGED;
 import static local.zeta.catalog.CatalogMutationException.Outcome.UNKNOWN;
+import static local.zeta.naming.CatalogNames.TEMPORARY_PREFIX;
 
 /** Temporary files and reversible moves for one synchronized Catalog operation. */
 final class StubFileChanges {
@@ -27,7 +28,7 @@ final class StubFileChanges {
 
     Path prepare(Path target, CatalogFiles.DirectoryInitializer initializer) throws IOException {
         Path parent = target.getParent();
-        Path directory = Files.createTempDirectory(parent, CatalogFiles.TEMPORARY_PREFIX);
+        Path directory = Files.createTempDirectory(parent, TEMPORARY_PREFIX);
         stagingDirectories.add(directory);
         Path item = directory.resolve("item");
         initializer.initialize(item);
@@ -35,7 +36,7 @@ final class StubFileChanges {
     }
 
     void retire(Path source) throws IOException {
-        Path temporary = source.resolveSibling(CatalogFiles.TEMPORARY_PREFIX + UUID.randomUUID());
+        Path temporary = source.resolveSibling(TEMPORARY_PREFIX + UUID.randomUUID());
         moveFile(source, temporary);
         retiredSources.add(temporary);
     }
@@ -49,7 +50,7 @@ final class StubFileChanges {
     }
 
     void retireDirectory(Path source) throws IOException {
-        Path temporary = source.resolveSibling(CatalogFiles.TEMPORARY_PREFIX + UUID.randomUUID());
+        Path temporary = source.resolveSibling(TEMPORARY_PREFIX + UUID.randomUUID());
         moveDirectory(source, temporary);
         retiredSources.add(temporary);
     }

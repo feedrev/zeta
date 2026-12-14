@@ -5,7 +5,7 @@ import com.github.tomakehurst.wiremock.admin.AdminTask;
 import com.github.tomakehurst.wiremock.admin.Router;
 import local.zeta.api.common.CatalogRequestBody;
 import local.zeta.api.common.CatalogRequests;
-import local.zeta.catalog.ProjectAddress;
+import local.zeta.catalog.address.ProjectAddress;
 import local.zeta.runtime.CatalogStructure;
 
 import java.util.Map;

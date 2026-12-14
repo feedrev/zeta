@@ -1,5 +1,7 @@
 package local.zeta.catalog;
 
+import local.zeta.catalog.address.ScenarioAddress;
+import local.zeta.catalog.address.StubAddress;
 import local.zeta.workspace.ScenarioMappingBudget;
 import local.zeta.workspace.SecureFileAccess;
 import local.zeta.workspace.WorkspaceErrorCode;
@@ -11,6 +13,9 @@ import java.nio.file.Path;
 import java.nio.file.SecureDirectoryStream;
 import java.util.ArrayList;
 import java.util.List;
+
+import static local.zeta.naming.CatalogNames.MAPPINGS;
+import static local.zeta.naming.CatalogNames.TEMPORARY_PREFIX;
 
 final class ScenarioBundleReader {
     private final ScenarioTree scenarios;
@@ -85,7 +90,7 @@ final class ScenarioBundleReader {
         try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(scenario)) {
             for (Path child : directory) {
                 String name = child.getFileName().toString();
-                if (name.equals(ScenarioTree.MAPPINGS) || name.startsWith(CatalogFiles.TEMPORARY_PREFIX)) continue;
+                if (name.equals(MAPPINGS) || name.startsWith(TEMPORARY_PREFIX)) continue;
                 throw new WorkspaceException(WorkspaceErrorCode.DAMAGED_SCENARIO,
                         "The scenario contains an unmanaged entry outside mappings");
             }

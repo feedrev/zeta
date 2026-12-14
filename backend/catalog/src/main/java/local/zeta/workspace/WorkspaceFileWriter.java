@@ -19,6 +19,9 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Set;
 import java.util.UUID;
 
+import static local.zeta.naming.CatalogNames.TEMPORARY_PREFIX;
+import static local.zeta.naming.CatalogNames.TEMPORARY_SUFFIX;
+
 public final class WorkspaceFileWriter {
     private final int maxFileBytes;
 
@@ -59,7 +62,7 @@ public final class WorkspaceFileWriter {
             PosixFileAttributeView original = directory.getFileAttributeView(name,
                     PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
             var permissions = original == null ? null : original.readAttributes().permissions();
-            Path temporary = file.getFileSystem().getPath(".zeta-" + UUID.randomUUID() + ".tmp");
+            Path temporary = file.getFileSystem().getPath(TEMPORARY_PREFIX + UUID.randomUUID() + TEMPORARY_SUFFIX);
             boolean created = false;
             Object originalKey;
             Object stagedKey;

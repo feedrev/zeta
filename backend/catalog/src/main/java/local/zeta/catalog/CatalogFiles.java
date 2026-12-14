@@ -21,10 +21,9 @@ import java.util.Set;
 import static local.zeta.catalog.CatalogMutationException.Outcome.APPLIED;
 import static local.zeta.catalog.CatalogMutationException.Outcome.UNCHANGED;
 import static local.zeta.catalog.CatalogMutationException.Outcome.UNKNOWN;
+import static local.zeta.naming.CatalogNames.TEMPORARY_PREFIX;
 
 final class CatalogFiles {
-    static final String TEMPORARY_PREFIX = ".zeta-";
-
     private CatalogFiles() {}
 
     @FunctionalInterface

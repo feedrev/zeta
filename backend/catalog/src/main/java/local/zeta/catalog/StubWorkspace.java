@@ -1,6 +1,9 @@
 package local.zeta.catalog;
 
+import local.zeta.catalog.address.ScenarioAddress;
+import local.zeta.catalog.address.StubAddress;
 import local.zeta.catalog.mapping.CatalogMapping;
+import local.zeta.naming.CatalogNames;
 import local.zeta.workspace.ScenarioMappingBudget;
 import local.zeta.workspace.SecureFileAccess;
 import local.zeta.workspace.WorkspaceErrorCode;
@@ -30,8 +33,10 @@ import java.util.UUID;
 import static local.zeta.catalog.CatalogMutationException.Outcome.APPLIED;
 import static local.zeta.catalog.CatalogMutationException.Outcome.UNCHANGED;
 import static local.zeta.catalog.CatalogMutationException.Outcome.UNKNOWN;
-import static local.zeta.catalog.CatalogPaths.MAPPING_SUFFIX;
 import static local.zeta.catalog.CatalogPaths.bodyFileName;
+import static local.zeta.naming.CatalogNames.MAPPING_SUFFIX;
+import static local.zeta.naming.CatalogNames.TEMPORARY_PREFIX;
+import static local.zeta.naming.CatalogNames.TEMPORARY_SUFFIX;
 
 final class StubWorkspace {
     private static final Set<StandardOpenOption> CREATE_FILE = Set.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
@@ -57,7 +62,7 @@ final class StubWorkspace {
                 String name = file.toString();
                 if (!name.endsWith(MAPPING_SUFFIX)) continue;
                 String stub = name.substring(0, name.length() - MAPPING_SUFFIX.length());
-                if (ProjectAddress.isValidKey(stub) && SecureFileAccess.readAttributes(directory, file).isRegularFile()) {
+                if (CatalogNames.isValidSegment(stub) && SecureFileAccess.readAttributes(directory, file).isRegularFile()) {
                     entries.add(new StubAddress(scenario, stub));
                 }
             }
@@ -174,7 +179,7 @@ final class StubWorkspace {
 
     private static void publishStub(SecureDirectoryStream<Path> mappings, Path mapping, String initial,
                                     Path body, Path bodyTarget) throws IOException {
-        Path temporaryName = mapping.getFileSystem().getPath(CatalogFiles.TEMPORARY_PREFIX + UUID.randomUUID() + ".tmp");
+        Path temporaryName = mapping.getFileSystem().getPath(TEMPORARY_PREFIX + UUID.randomUUID() + TEMPORARY_SUFFIX);
         Path stagedMapping = null;
         Path publishedBody = null;
         try {

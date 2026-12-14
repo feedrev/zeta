@@ -15,7 +15,7 @@ import local.zeta.api.common.CatalogRequests;
 import local.zeta.api.common.CatalogResponses;
 import local.zeta.api.common.InvalidRequestException;
 import local.zeta.catalog.Catalog;
-import local.zeta.catalog.ScenarioAddress;
+import local.zeta.catalog.address.ScenarioAddress;
 import local.zeta.workspace.WorkspaceException;
 
 import java.nio.charset.StandardCharsets;

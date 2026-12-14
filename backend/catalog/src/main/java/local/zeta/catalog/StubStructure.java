@@ -1,5 +1,7 @@
 package local.zeta.catalog;
 
+import local.zeta.catalog.address.ScenarioAddress;
+import local.zeta.catalog.address.StubAddress;
 import local.zeta.catalog.mapping.CatalogMapping;
 import local.zeta.workspace.WorkspaceDeletion;
 import local.zeta.workspace.WorkspaceErrorCode;
