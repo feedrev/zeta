@@ -16,13 +16,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryIteratorException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.nio.file.SecureDirectoryStream;
 import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -32,7 +30,6 @@ import java.util.UUID;
 import static local.zeta.catalog.CatalogMutationException.Outcome.APPLIED;
 import static local.zeta.catalog.CatalogMutationException.Outcome.UNCHANGED;
 import static local.zeta.catalog.CatalogMutationException.Outcome.UNKNOWN;
-import static local.zeta.catalog.CatalogPaths.BODY_SUFFIX;
 import static local.zeta.catalog.CatalogPaths.MAPPING_SUFFIX;
 import static local.zeta.catalog.CatalogPaths.bodyFileName;
 
@@ -51,21 +48,24 @@ final class StubWorkspace {
         this.maxFileBytes = maxFileBytes;
     }
 
-    List<StubTreeEntry> list(StubGroupAddress group) throws IOException {
-        scenarios.resolveScenario(group.getScenario());
-        Path path = paths.mappingGroup(group);
-        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(path)) {
-            return list(directory, group.getPath());
+    List<StubAddress> list(ScenarioAddress scenario) throws IOException {
+        scenarios.resolveScenario(scenario);
+        List<StubAddress> entries = new ArrayList<>();
+        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(paths.mappingsRoot(scenario))) {
+            for (Path child : directory) {
+                Path file = child.getFileName();
+                String name = file.toString();
+                if (!name.endsWith(MAPPING_SUFFIX)) continue;
+                String stub = name.substring(0, name.length() - MAPPING_SUFFIX.length());
+                if (ProjectAddress.isValidKey(stub) && SecureFileAccess.readAttributes(directory, file).isRegularFile()) {
+                    entries.add(new StubAddress(scenario, stub));
+                }
+            }
         } catch (DirectoryIteratorException failure) {
             throw failure.getCause();
         }
-    }
-
-    void createGroup(StubGroupAddress group) throws IOException {
-        scenarios.resolveScenario(group.getScenario());
-        Path target = paths.mappingGroup(group);
-        checkDestination(target, paths.responseGroup(group), group, true);
-        CatalogFiles.publishDirectory(target, staging -> {});
+        entries.sort(Comparator.comparing(StubAddress::getName));
+        return List.copyOf(entries);
     }
 
     void createStub(StubAddress stub) throws IOException {
@@ -74,7 +74,7 @@ final class StubWorkspace {
         Path body = paths.responseFile(stub);
         String initial = CatalogMapping.initial(bodyFileName(stub));
         writer.validateContent(initial);
-        Path bodyTarget = checkDestination(mapping, body, stub.location(), false);
+        Path bodyTarget = checkDestination(mapping, body);
         boolean published = false;
         try (SecureDirectoryStream<Path> mappings = SecureFileAccess.openSecureDirectory(mapping.getParent())) {
             publishStub(mappings, mapping, initial, body, bodyTarget);
@@ -85,68 +85,15 @@ final class StubWorkspace {
         }
     }
 
-    Path checkDestination(Path target, Path body, StubGroupAddress location, boolean group) throws IOException {
-        try (SecureDirectoryStream<Path> mappings = SecureFileAccess.openSecureDirectory(target.getParent())) {
-            SecureFileAccess.requireAbsent(mappings, target.getFileName());
-            checkObjectSiblings(mappings, target, location, group);
+    Path checkDestination(Path mapping, Path body) throws IOException {
+        try (SecureDirectoryStream<Path> mappings = SecureFileAccess.openSecureDirectory(mapping.getParent())) {
+            SecureFileAccess.requireAbsent(mappings, mapping.getFileName());
         }
-        Path bodyTarget = CatalogFiles.firstAbsentPath(paths.responseRoot(), body);
-        if (bodyTarget.equals(body)) {
-            String name = body.getFileName().toString();
-            try (SecureDirectoryStream<Path> responses = SecureFileAccess.openSecureDirectory(body.getParent())) {
-                if (group) {
-                    checkSibling(responses, siblingName(body, name + BODY_SUFFIX), false);
-                } else {
-                    checkSibling(responses, siblingName(body, withoutSuffix(name, BODY_SUFFIX)), true);
-                }
-            }
-        }
-        return bodyTarget;
+        return CatalogFiles.firstAbsentPath(paths.responseRoot(), body);
     }
 
-    static void checkSourceSiblings(Path source, StubGroupAddress location, boolean group) throws IOException {
-        try (SecureDirectoryStream<Path> mappings = SecureFileAccess.openSecureDirectory(source.getParent())) {
-            try {
-                checkObjectSiblings(mappings, source, location, group);
-            } catch (WorkspaceException failure) {
-                if (failure.getProblem() == WorkspaceErrorCode.ALREADY_EXISTS) {
-                    throw damagedStub("The source has conflicting names in the stub tree", failure);
-                }
-                throw failure;
-            }
-        }
-    }
-
-    private static void checkObjectSiblings(SecureDirectoryStream<Path> mappings, Path path,
-                                            StubGroupAddress location, boolean group) throws IOException {
-        String name = location.getPath().substring(location.getPath().lastIndexOf('/') + 1);
-        if (group) {
-            checkSibling(mappings, siblingName(path, name + MAPPING_SUFFIX), false);
-            if (name.endsWith(BODY_SUFFIX)) {
-                String stub = withoutSuffix(name, BODY_SUFFIX);
-                checkSibling(mappings, siblingName(path, stub + MAPPING_SUFFIX), false);
-            }
-        } else {
-            checkSibling(mappings, siblingName(path, name), true);
-            checkSibling(mappings, siblingName(path, name + BODY_SUFFIX), true);
-        }
-    }
-
-    private static void checkSibling(SecureDirectoryStream<Path> directory, Path name, boolean group)
-            throws IOException {
-        BasicFileAttributes attributes = SecureFileAccess.attributesIfPresent(directory, name);
-        if (attributes == null) return;
-        if (attributes.isSymbolicLink()) {
-            throw new WorkspaceException(WorkspaceErrorCode.FORBIDDEN_PATH, "Symbolic links are not allowed");
-        }
-        if (group ? attributes.isDirectory() : attributes.isRegularFile()) {
-            throw new WorkspaceException(WorkspaceErrorCode.ALREADY_EXISTS,
-                    "An object's name or response path conflicts with another stub tree object");
-        }
-    }
-
-    Path resolveScenario(ScenarioAddress scenario) throws IOException {
-        return scenarios.resolveScenario(scenario);
+    void requireScenario(ScenarioAddress scenario) throws IOException {
+        scenarios.resolveScenario(scenario);
     }
 
     void validateMappingSize(String text) {
@@ -227,7 +174,7 @@ final class StubWorkspace {
 
     private static void publishStub(SecureDirectoryStream<Path> mappings, Path mapping, String initial,
                                     Path body, Path bodyTarget) throws IOException {
-        Path temporaryName = siblingName(mapping, CatalogFiles.TEMPORARY_PREFIX + UUID.randomUUID() + ".tmp");
+        Path temporaryName = mapping.getFileSystem().getPath(CatalogFiles.TEMPORARY_PREFIX + UUID.randomUUID() + ".tmp");
         Path stagedMapping = null;
         Path publishedBody = null;
         try {
@@ -296,41 +243,6 @@ final class StubWorkspace {
             if (inspectionFailure != failure) failure.addSuppressed(inspectionFailure);
             return true;
         }
-    }
-
-    private static List<StubTreeEntry> list(SecureDirectoryStream<Path> directory, String prefix) throws IOException {
-        List<StubTreeEntry> entries = new ArrayList<>();
-        for (Path child : directory) {
-            Path name = child.getFileName();
-            String fileName = name.toString();
-            if (!StubGroupAddress.isValidName(fileName)) continue;
-            BasicFileAttributes attributes = SecureFileAccess.readAttributes(directory, name);
-            if (attributes.isDirectory()) {
-                String group = childPath(prefix, fileName);
-                try (SecureDirectoryStream<Path> nested = directory.newDirectoryStream(name, LinkOption.NOFOLLOW_LINKS)) {
-                    entries.add(new StubTreeEntry(group, StubTreeEntry.Kind.GROUP, list(nested, group)));
-                }
-            } else if (attributes.isRegularFile() && fileName.endsWith(MAPPING_SUFFIX)) {
-                String stub = withoutSuffix(fileName, MAPPING_SUFFIX);
-                if (StubGroupAddress.isValidName(stub)) {
-                    entries.add(new StubTreeEntry(childPath(prefix, stub), StubTreeEntry.Kind.STUB, List.of()));
-                }
-            }
-        }
-        entries.sort(Comparator.comparing(StubTreeEntry::getPath));
-        return List.copyOf(entries);
-    }
-
-    private static Path siblingName(Path file, String name) {
-        return file.getFileSystem().getPath(name);
-    }
-
-    private static String childPath(String prefix, String name) {
-        return prefix.isEmpty() ? name : prefix + "/" + name;
-    }
-
-    private static String withoutSuffix(String name, String suffix) {
-        return name.substring(0, name.length() - suffix.length());
     }
 
     static WorkspaceException damagedStub(String message, Throwable failure) {

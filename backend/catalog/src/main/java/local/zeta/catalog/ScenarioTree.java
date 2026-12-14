@@ -263,14 +263,12 @@ final class ScenarioTree {
 
         if (kind == SCENARIO) {
             ScenarioAddress scenario = new ScenarioAddress(location.getProject(), location.getPath());
-            StubTreeInventory inventory = new StubTreeInventory(false);
-            inventory.readMappings(paths.mappingsRoot(scenario));
-            inventory.checkBodyTree(paths.scenarioResponses(scenario));
-            List<String> stubPaths = inventory.stubs();
-            for (String path : stubPaths) {
-                stubs.readStoredMapping(new StubAddress(scenario, path), null);
+            StubTreeInventory inventory = new StubTreeInventory(false, Integer.MAX_VALUE);
+            List<String> names = inventory.read(paths.mappingsRoot(scenario), paths.scenarioResponses(scenario));
+            for (String name : names) {
+                stubs.readStoredMapping(new StubAddress(scenario, name), null);
             }
-            if (!stubPaths.isEmpty()) populatedScenarios.add(responses);
+            if (!names.isEmpty()) populatedScenarios.add(responses);
             children.add(responses.getFileSystem().getPath(BODY_FILES));
         }
 

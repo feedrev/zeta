@@ -313,20 +313,12 @@ public final class Catalog {
         return catalogOperation(() -> bundleReader.read(scenario));
     }
 
-    public synchronized List<StubTreeEntry> listStubTree(StubGroupAddress group) {
-        return catalogOperation(() -> stubs.list(group));
+    public synchronized List<StubAddress> listStubs(ScenarioAddress scenario) {
+        return catalogOperation(() -> stubs.list(scenario));
     }
 
-    public synchronized StubGroupAddress createStubGroup(StubGroupAddress parent, String name) {
-        StubGroupAddress group = new StubGroupAddress(parent.getScenario(), parent.childPath(name));
-        return addressedMutation(group, () -> {
-            stubs.createGroup(group);
-            return group;
-        });
-    }
-
-    public synchronized StubAddress createStub(StubGroupAddress parent, String name) {
-        StubAddress stub = new StubAddress(parent.getScenario(), parent.childPath(name));
+    public synchronized StubAddress createStub(ScenarioAddress scenario, String name) {
+        StubAddress stub = new StubAddress(scenario, name);
         return addressedMutation(stub, () -> {
             stubs.createStub(stub);
             return stub;
@@ -334,57 +326,28 @@ public final class Catalog {
     }
 
     public synchronized StubAddress renameStub(StubAddress stub, String name) {
-        return moveStub(stub, StubStructure.parentOf(stub.location()), name);
+        return moveStub(stub, stub.getScenario(), name);
     }
 
-    public synchronized StubGroupAddress renameStubGroup(StubGroupAddress group, String name) {
-        return moveStubGroup(group, StubStructure.parentOf(group), name);
+    public synchronized StubAddress moveStub(StubAddress stub, ScenarioAddress destination, String name) {
+        return transferStub(stub, destination, name, false);
     }
 
-    public synchronized StubAddress moveStub(StubAddress stub, StubGroupAddress parent, String name) {
-        return transferStub(stub, parent, name, false);
+    public synchronized StubAddress copyStub(StubAddress stub, ScenarioAddress destination, String name) {
+        return transferStub(stub, destination, name, true);
     }
 
-    public synchronized StubGroupAddress moveStubGroup(StubGroupAddress group, StubGroupAddress parent, String name) {
-        return transferStubGroup(group, parent, name, false);
-    }
-
-    public synchronized StubAddress copyStub(StubAddress stub, StubGroupAddress parent, String name) {
-        return transferStub(stub, parent, name, true);
-    }
-
-    public synchronized StubGroupAddress copyStubGroup(StubGroupAddress group, StubGroupAddress parent, String name) {
-        return transferStubGroup(group, parent, name, true);
+    private StubAddress transferStub(StubAddress from, ScenarioAddress destination, String name, boolean copy) {
+        StubAddress target = new StubAddress(destination, name);
+        return addressedMutation(target, () -> {
+            stubStructure.transfer(from, target, copy);
+            return target;
+        });
     }
 
     public synchronized void deleteStub(StubAddress stub) {
-        deleteStubObject(stub.location(), false);
-    }
-
-    public synchronized void deleteStubGroup(StubGroupAddress group) {
-        deleteStubObject(group, true);
-    }
-
-    private StubAddress transferStub(StubAddress from, StubGroupAddress parent, String name, boolean copy) {
-        StubAddress target = new StubAddress(parent.getScenario(), parent.childPath(name));
-        return addressedMutation(target, () -> {
-            stubStructure.transfer(from.location(), target.location(), false, copy);
-            return target;
-        });
-    }
-
-    private StubGroupAddress transferStubGroup(StubGroupAddress from, StubGroupAddress parent, String name,
-                                              boolean copy) {
-        StubGroupAddress target = new StubGroupAddress(parent.getScenario(), parent.childPath(name));
-        return addressedMutation(target, () -> {
-            stubStructure.transfer(from, target, true, copy);
-            return target;
-        });
-    }
-
-    private void deleteStubObject(StubGroupAddress location, boolean group) {
         catalogOperation(() -> {
-            stubStructure.delete(location, group);
+            stubStructure.delete(stub);
             return null;
         });
     }

@@ -127,7 +127,7 @@ final class CatalogFiles {
         move(source, target, true, onMoved);
     }
 
-    static void moveEntry(Path source, Path target, Runnable onMoved) throws IOException {
+    static void moveFile(Path source, Path target, Runnable onMoved) throws IOException {
         move(source, target, false, onMoved);
     }
 
@@ -137,7 +137,7 @@ final class CatalogFiles {
             Path name = source.getFileName();
             if (directory) {
                 SecureFileAccess.requireDirectory(from, name);
-            } else if (!SecureFileAccess.readAttributes(from, name).isDirectory()) {
+            } else {
                 SecureFileAccess.requireRegularFile(from, name);
             }
             SecureFileAccess.requireAbsent(to, target.getFileName());

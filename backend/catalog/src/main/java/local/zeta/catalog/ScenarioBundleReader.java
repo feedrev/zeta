@@ -34,12 +34,12 @@ final class ScenarioBundleReader {
     }
 
     ScenarioBundle read(ScenarioAddress address) throws IOException {
-        List<String> stubPaths = stubPaths(address);
+        List<String> stubNames = stubNames(address);
         ScenarioMappingBudget mappingBudget = new ScenarioMappingBudget(maxMappingBytes);
         ScenarioMappingBudget bodyBudget = ScenarioMappingBudget.forBodies(maxBodyBytes);
         List<ScenarioBundle.Stub> stubs = new ArrayList<>();
-        for (String path : stubPaths) {
-            StubAddress stub = new StubAddress(address, path);
+        for (String name : stubNames) {
+            StubAddress stub = new StubAddress(address, name);
             String mapping = workspace.readStoredMapping(stub, mappingBudget);
             workspace.checkBodySize(stub, bodyBudget);
             stubs.add(new ScenarioBundle.Stub(stub, mapping, CatalogPaths.bodyFileName(stub),
@@ -50,15 +50,15 @@ final class ScenarioBundleReader {
 
     void checkReplacementLimits(StubAddress target, long replacementBytes, boolean replacingMapping) throws IOException {
         ScenarioAddress address = target.getScenario();
-        List<String> stubPaths = stubPaths(address);
-        if (!stubPaths.contains(target.getPath())) {
+        List<String> stubNames = stubNames(address);
+        if (!stubNames.contains(target.getName())) {
             throw new WorkspaceException(WorkspaceErrorCode.NOT_FOUND, "The stub was not found in the scenario");
         }
 
         ScenarioMappingBudget mappingBudget = new ScenarioMappingBudget(maxMappingBytes);
         ScenarioMappingBudget bodyBudget = ScenarioMappingBudget.forBodies(maxBodyBytes);
-        for (String path : stubPaths) {
-            StubAddress stub = new StubAddress(address, path);
+        for (String name : stubNames) {
+            StubAddress stub = new StubAddress(address, name);
             boolean replacing = stub.equals(target);
             if (replacing && replacingMapping) {
                 mappingBudget.consume(replacementBytes);
@@ -74,13 +74,11 @@ final class ScenarioBundleReader {
         }
     }
 
-    private List<String> stubPaths(ScenarioAddress address) throws IOException {
+    private List<String> stubNames(ScenarioAddress address) throws IOException {
         Path scenario = scenarios.resolveScenario(address);
         checkScenarioRoot(scenario);
         StubTreeInventory inventory = new StubTreeInventory(true, maxStubs);
-        inventory.readMappings(paths.mappingsRoot(address));
-        inventory.checkBodyTree(paths.scenarioResponses(address));
-        return inventory.stubs();
+        return inventory.read(paths.mappingsRoot(address), paths.scenarioResponses(address));
     }
 
     private static void checkScenarioRoot(Path scenario) throws IOException {

@@ -3,35 +3,37 @@ package local.zeta.catalog;
 import local.zeta.workspace.WorkspaceErrorCode;
 import local.zeta.workspace.WorkspaceException;
 
-public final class StubAddress {
-    private final StubGroupAddress location;
+import java.util.Objects;
 
-    public StubAddress(ScenarioAddress scenario, String path) {
-        location = new StubGroupAddress(scenario, path);
-        if (path.isEmpty()) {
-            throw new WorkspaceException(WorkspaceErrorCode.INVALID_PATH, "A stub path is required");
+public final class StubAddress {
+    private final ScenarioAddress scenario;
+    private final String name;
+
+    public StubAddress(ScenarioAddress scenario, String name) {
+        this.scenario = Objects.requireNonNull(scenario, "scenario");
+        if (!ProjectAddress.isValidKey(name)) {
+            throw new WorkspaceException(WorkspaceErrorCode.INVALID_PATH, "Invalid stub name");
         }
+        this.name = name;
     }
 
     public ScenarioAddress getScenario() {
-        return location.getScenario();
+        return scenario;
     }
 
-    public String getPath() {
-        return location.getPath();
-    }
-
-    StubGroupAddress location() {
-        return location;
+    public String getName() {
+        return name;
     }
 
     @Override
     public boolean equals(Object other) {
-        return other instanceof StubAddress && location.equals(((StubAddress) other).location);
+        if (!(other instanceof StubAddress)) return false;
+        StubAddress address = (StubAddress) other;
+        return scenario.equals(address.scenario) && name.equals(address.name);
     }
 
     @Override
     public int hashCode() {
-        return location.hashCode();
+        return Objects.hash(scenario, name);
     }
 }

@@ -34,18 +34,14 @@ final class StubFileChanges {
         return item;
     }
 
-    void publish(Path staged, Path target) throws IOException {
-        move(staged, target);
-    }
-
     void retire(Path source) throws IOException {
         Path temporary = source.resolveSibling(CatalogFiles.TEMPORARY_PREFIX + UUID.randomUUID());
-        move(source, temporary);
+        moveFile(source, temporary);
         retiredSources.add(temporary);
     }
 
-    private void move(Path source, Path target) throws IOException {
-        CatalogFiles.moveEntry(source, target, () -> moves.add(new Move(source, target, false)));
+    void moveFile(Path source, Path target) throws IOException {
+        CatalogFiles.moveFile(source, target, () -> moves.add(new Move(source, target, false)));
     }
 
     void moveDirectory(Path source, Path target) throws IOException {
@@ -70,7 +66,7 @@ final class StubFileChanges {
                 if (move.directory) {
                     CatalogFiles.moveDirectory(move.target, move.source, onRestored);
                 } else {
-                    CatalogFiles.moveEntry(move.target, move.source, onRestored);
+                    CatalogFiles.moveFile(move.target, move.source, onRestored);
                 }
             } catch (IOException | RuntimeException undoFailure) {
                 if (undoFailure != failure) failure.addSuppressed(undoFailure);

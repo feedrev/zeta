@@ -34,13 +34,8 @@ final class CatalogPaths {
         return WorkspacePaths.targetPath(scenariosRoot, location.getPath(), true);
     }
 
-    Path mappingGroup(StubGroupAddress location) {
-        Path mappingsRoot = mappingsRoot(location.getScenario());
-        return WorkspacePaths.targetPath(mappingsRoot, location.getPath(), true);
-    }
-
     Path mappingFile(StubAddress stub) {
-        return WorkspacePaths.targetPath(mappingsRoot(stub.getScenario()), stub.getPath() + MAPPING_SUFFIX, false);
+        return WorkspacePaths.targetPath(mappingsRoot(stub.getScenario()), stub.getName() + MAPPING_SUFFIX, false);
     }
 
     Path mappingsRoot(ScenarioAddress scenario) {
@@ -59,17 +54,12 @@ final class CatalogPaths {
         return WorkspacePaths.targetPath(projectResponses(location.getProject()), location.getPath(), true);
     }
 
-    Path responseGroup(StubGroupAddress location) {
-        Path bodies = scenarioResponses(location.getScenario());
-        return WorkspacePaths.targetPath(bodies, location.getPath(), true);
-    }
-
     Path responseFile(StubAddress stub) {
         return WorkspacePaths.targetPath(scenarioResponses(stub.getScenario()), bodyFileName(stub), false);
     }
 
     static String bodyFileName(StubAddress stub) {
-        return stub.getPath() + BODY_SUFFIX;
+        return stub.getName() + BODY_SUFFIX;
     }
 
     String wireMockKey(StubAddress stub) {
