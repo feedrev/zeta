@@ -37,7 +37,7 @@ public final class ApiTasks {
                 Map<String, Object> result = operation.apply(request);
                 return OperationResponses.fileOperation(result, successStatus, deletion);
             } catch (ScenarioException failure) {
-                return OperationResponses.operationFailure(failure, successStatus, deletion);
+                return OperationResponses.operationFailure(failure, deletion);
             } catch (InvalidRequestException failure) {
                 return ApiResponses.requestFailure(failure);
             } catch (WorkspaceException failure) {

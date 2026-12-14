@@ -152,9 +152,10 @@ public final class ZetaService {
                 result.put("reactivated", true);
             }
 
-            if (fileIssue != null) throw structureFailure(FILE, result, fileIssue);
-            result.put("state", scenarioState.catalogSnapshot());
-            return result;
+            if (fileIssue != null && !Boolean.TRUE.equals(changed)) {
+                throw structureFailure(FILE, result, fileIssue);
+            }
+            return finishConfirmed(result);
         }
     }
 
@@ -230,12 +231,7 @@ public final class ZetaService {
                 }
                 result.put("applied", true);
             }
-            if (publicationWarning != null) {
-                throw failure(ScenarioErrorCode.MAPPING_APPLY_FAILED, FILE, publicationWarning.getMessage(),
-                        result, publicationWarning);
-            }
-            result.put("state", scenarioState.catalogSnapshot());
-            return result;
+            return finishConfirmed(result);
         }
     }
 
@@ -252,13 +248,17 @@ public final class ZetaService {
             }
             try {
                 catalog.saveBody(address, bytes);
+            } catch (WorkspaceWriteException error) {
+                if (!error.isPublished()) {
+                    throw catalogWriteFailure(ScenarioErrorCode.BODY_SAVE_FAILED, result, active, error);
+                }
+                result.put("fileWarning", error);
             } catch (RuntimeException error) {
                 throw catalogWriteFailure(ScenarioErrorCode.BODY_SAVE_FAILED, result, active, error);
             }
             result.put("saved", true);
             result.put("applied", active);
-            result.put("state", scenarioState.catalogSnapshot());
-            return result;
+            return finishConfirmed(result);
         }
     }
 
@@ -291,6 +291,11 @@ public final class ZetaService {
         }
     }
 
+    private Map<String, Object> finishConfirmed(Map<String, Object> result) {
+        result.put("state", scenarioState.catalogSnapshot());
+        return result;
+    }
+
     private static Map<String, Object> catalogSaveResult(StubAddress address, boolean runtimeUpdateRequired) {
         return new LinkedHashMap<>(Map.of("address", address, "saved", false, "applied", false,
                 "runtimeUpdateRequired", runtimeUpdateRequired));
@@ -298,11 +303,7 @@ public final class ZetaService {
 
     private ScenarioException catalogWriteFailure(ScenarioErrorCode code, Map<String, Object> result,
                                                   boolean active, RuntimeException error) {
-        if (error instanceof WorkspaceWriteException && ((WorkspaceWriteException) error).isPublished()) {
-            result.put("saved", true);
-            result.put("applied", active);
-            result.put("fileWarning", error);
-        } else if (error instanceof WorkspaceWriteException || !(error instanceof WorkspaceException)) {
+        if (error instanceof WorkspaceWriteException || !(error instanceof WorkspaceException)) {
             result.put("saved", null);
             if (active) return afterFailure(code, FILE, result, error);
         }

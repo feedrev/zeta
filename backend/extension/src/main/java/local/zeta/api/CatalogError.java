@@ -28,9 +28,10 @@ final class CatalogError {
         return json;
     }
 
-    static CatalogError scenario(ScenarioException failure, Map<String, Object> result, boolean confirmed) {
+    static CatalogError scenario(ScenarioException failure, Map<String, Object> result) {
         ScenarioFailurePhase phase = failure.getPhase();
         CatalogError error = scenarioError(failure, result);
+        boolean confirmed = Boolean.TRUE.equals(result.get("saved")) || Boolean.TRUE.equals(result.get("changed"));
         boolean runtimeFailure = phase == ScenarioFailurePhase.APPLY
                 || (confirmed && phase == ScenarioFailurePhase.PREPARE);
         if (runtimeFailure && error.status != 500) {

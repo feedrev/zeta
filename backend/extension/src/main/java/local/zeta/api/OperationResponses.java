@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.tomakehurst.wiremock.http.ResponseDefinition;
 import local.zeta.runtime.ScenarioException;
-import local.zeta.runtime.ScenarioFailurePhase;
 import local.zeta.workspace.WorkspaceException;
 
 import java.util.Map;
@@ -25,18 +24,13 @@ public final class OperationResponses {
     }
 
     public static ResponseDefinition operationFailure(ScenarioException failure) {
-        return operationFailure(failure, 200, false);
+        return operationFailure(failure, false);
     }
 
-    static ResponseDefinition operationFailure(ScenarioException failure, int successStatus, boolean deletion) {
+    static ResponseDefinition operationFailure(ScenarioException failure, boolean deletion) {
         Map<String, Object> result = failure.getFileResult();
         ObjectNode response = CatalogResultJson.operation(result, failure.getState(), deletion);
-        boolean confirmed = Boolean.TRUE.equals(result.get("saved")) || Boolean.TRUE.equals(result.get("changed"));
-        if (confirmed && failure.getPhase() == ScenarioFailurePhase.FILE
-                && result.get("fileWarning") == failure.getCause() && failure.getCause() != null) {
-            return ApiResponses.json(response, successStatus);
-        }
-        CatalogError error = CatalogError.scenario(failure, result, confirmed);
+        CatalogError error = CatalogError.scenario(failure, result);
         if (error.status() == 500) ApiResponses.logFailure(failure);
         response.set("error", error.json());
         return ApiResponses.json(response, error.status());
