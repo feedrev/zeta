@@ -103,3 +103,21 @@ Report relevant limitations or unverified behavior.
 Do not commit, push, rebase, reset, or perform destructive Git operations without explicit permission.
 
 Do not discard existing user changes.
+
+## Refactoring
+
+Use the `$refactoring` skill for code quality audits, dedicated
+refactoring tasks, and continuation of ongoing refactoring work.
+
+During regular development, use the skill when a concrete code
+quality problem obstructs the current task or when preparatory
+refactoring would materially simplify the requested change.
+
+Do not expand the task with unrelated improvements or perform
+refactoring solely for stylistic consistency.
+
+For long-running refactoring, maintain `REFACTORING.md` according
+to the skill instructions.
+
+Follow existing project constraints. The skill does not override
+project-specific instructions or previously agreed decisions.
