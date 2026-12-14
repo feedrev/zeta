@@ -14,7 +14,7 @@ export default function useCatalogActions({ project, projects, runtime, setProje
   const busy = runtimeBusy || projects.status === 'loading';
 
   function refreshTree(field, source, parent) {
-    if (field !== 'stub' && field !== 'stubGroup') {
+    if (field !== 'stub') {
       trees.retry();
       return;
     }
@@ -146,15 +146,20 @@ export default function useCatalogActions({ project, projects, runtime, setProje
     return open;
   }
 
+  function itemName(field, address) {
+    if (field === 'stub') return address.stub;
+    const path = address[field];
+    return path.slice(path.lastIndexOf('/') + 1);
+  }
+
   async function paste(panel, parent) {
     if (!clipboard || clipboard.address.project !== project) return;
     const { operation, field, address } = clipboard;
     if (operation === 'move' && hasOpenDocuments(field, address)) return;
-    const path = address[field];
     const hint = operation === 'copy'
       ? 'Копируется сохранённая версия без черновиков.'
       : 'Перемещение может повлиять на активный сценарий.';
-    const name = window.prompt('Имя объекта при вставке. ' + hint, path.slice(path.lastIndexOf('/') + 1));
+    const name = window.prompt('Имя объекта при вставке. ' + hint, itemName(field, address));
     if (name === null) return;
     const send = () => transferTreeItem(operation, field, address, parent, name);
     const created = await run(operation, send, field, address, parent);
@@ -169,7 +174,7 @@ export default function useCatalogActions({ project, projects, runtime, setProje
     }
     if (kind === 'paste') return paste(panel, address);
     if (kind === 'create') {
-      const labels = { scenario: 'сценария', stub: 'заглушки', scenarioGroup: 'группы сценариев', stubGroup: 'группы заглушек' };
+      const labels = { scenario: 'сценария', stub: 'заглушки', scenarioGroup: 'папки' };
       const name = window.prompt('Имя ' + labels[field]);
       if (name === null) return;
       const created = await run(kind, () => createTreeItem(field, address, name), field, address);
@@ -179,10 +184,10 @@ export default function useCatalogActions({ project, projects, runtime, setProje
 
     if (hasOpenDocuments(field, address)) return;
     const path = address[field];
-    const location = field === 'stub' || field === 'stubGroup' ? address.scenario + ' / ' + path : path;
+    const location = field === 'stub' ? address.scenario + ' / ' + path : path;
     const hint = ' Операция может повлиять на активный сценарий.';
     if (kind === 'rename') {
-      const name = window.prompt('Новое имя для «' + location + '».' + hint, path.slice(path.lastIndexOf('/') + 1));
+      const name = window.prompt('Новое имя для «' + location + '».' + hint, itemName(field, address));
       if (name !== null) run(kind, () => renameTreeItem(field, address, name), field, address);
     } else if (window.confirm('Удалить «' + location + '» со всем содержимым?' + hint)) {
       run(kind, () => deleteTreeItem(field, address), field, address);

@@ -1,14 +1,13 @@
 import React from 'react';
 
 const types = {
-  scenario: 'сценарий', scenarioGroup: 'группа сценариев',
-  stub: 'заглушка', stubGroup: 'группа заглушек',
+  scenario: 'сценарий', scenarioGroup: 'папка', stub: 'заглушка',
 };
 
 export default function ClipboardStatus({ clipboard }) {
   if (clipboard?.address) {
     const { operation, field, address } = clipboard;
-    const path = field === 'stub' || field === 'stubGroup'
+    const path = field === 'stub'
       ? address.scenario + ' / ' + address[field] : address[field];
     const action = operation === 'copy' ? 'Копировать' : 'Переместить';
     const label = action + ' · ' + types[field] + ' «' + path + '»';

@@ -46,20 +46,18 @@ export default function TreeActions({ panel, field, address, damaged, children }
     });
   }
 
-  function item(title, operation, target = field, parent = address) {
+  function item(title, operation, target = field) {
     return (
       <button type="button" onClick={() => {
         setMenu(null);
         trigger.current?.focus();
-        panel.changeItem(operation, target, parent);
+        panel.changeItem(operation, target, address);
       }}>{title}</button>
     );
   }
 
   const source = panel.clipboard?.field;
   const pasteScenario = source === 'scenario' || source === 'scenarioGroup';
-  const pasteStub = source === 'stub' || source === 'stubGroup';
-  const stubParent = field === 'scenario' ? { ...address, stubGroup: '' } : address;
   return (
     <div className="tree-action-row" onContextMenu={open}>
       {children}
@@ -72,13 +70,12 @@ export default function TreeActions({ panel, field, address, damaged, children }
         <div className="tree-context-menu" ref={popup} style={menu} role="group" aria-label={label}>
           {(!field || field === 'scenarioGroup') && <>
             {item('Создать сценарий', 'create', 'scenario')}
-            {item('Создать группу сценариев', 'create', 'scenarioGroup')}
+            {item('Создать папку', 'create', 'scenarioGroup')}
             {pasteScenario && item('Вставить', 'paste')}
           </>}
-          {!damaged && (field === 'scenario' || field === 'stubGroup') && <>
-            {item('Создать заглушку', 'create', 'stub', stubParent)}
-            {item('Создать группу заглушек', 'create', 'stubGroup', stubParent)}
-            {pasteStub && item('Вставить', 'paste', field, stubParent)}
+          {!damaged && field === 'scenario' && <>
+            {item('Создать заглушку', 'create', 'stub')}
+            {source === 'stub' && item('Вставить', 'paste')}
           </>}
           {field && item('Копировать', 'copy')}
           {field && item('Вырезать', 'move')}

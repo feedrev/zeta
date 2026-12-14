@@ -28,12 +28,13 @@ export async function readScenarioTree(project, signal) {
   return nodes;
 }
 
-export async function readStubTree({ project, scenario }, signal) {
-  const { root, nodes } = await requestJson('/stubs/tree', { query: { project, scenario }, signal });
-  if (root?.project !== project || root.scenario !== scenario || root.stubGroup !== '' || !Array.isArray(nodes)) {
-    throw new Error('Некорректное дерево заглушек.');
+export async function listStubs({ project, scenario }, signal) {
+  const { stubs } = await requestJson('/stubs', { query: { project, scenario }, signal });
+  if (!Array.isArray(stubs) || stubs.some(item => item?.project !== project || item.scenario !== scenario ||
+      typeof item.stub !== 'string' || !item.stub)) {
+    throw new Error('Некорректный список заглушек.');
   }
-  return nodes;
+  return stubs;
 }
 
 export async function readMapping(address, signal) {
@@ -58,7 +59,6 @@ const treeRoutes = {
   scenario: '/scenarios',
   scenarioGroup: '/scenario-groups',
   stub: '/stubs',
-  stubGroup: '/stub-groups',
 };
 
 export function createTreeItem(field, parent, name) {

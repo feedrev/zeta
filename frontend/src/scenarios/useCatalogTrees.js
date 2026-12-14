@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { readScenarioTree, readStubTree } from '../api/catalog.js';
+import { readScenarioTree, listStubs } from '../api/catalog.js';
 
 export default function useCatalogTrees(project) {
   const [tree, setTree] = useState(null);
@@ -30,7 +30,7 @@ export default function useCatalogTrees(project) {
     const { scenario } = address;
     const { project, signal, pending } = current.current;
     if (address.project !== project || signal.aborted || (!reload && pending.has(scenario))) return;
-    const request = readStubTree(address, signal);
+    const request = listStubs(address, signal);
     pending.set(scenario, request);
     const update = branch => {
       if (signal.aborted || pending.get(scenario) !== request) return;
@@ -40,7 +40,7 @@ export default function useCatalogTrees(project) {
     };
     update({ loading: true });
     request.then(
-      nodes => update({ nodes }),
+      items => update({ items }),
       error => update({ error: error.message }),
     ).finally(() => {
       if (pending.get(scenario) === request) pending.delete(scenario);

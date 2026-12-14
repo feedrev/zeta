@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { confirmSave, isDirty, saveSnapshot } from './documentSave.js';
-import { changeNavigation, revealParent } from './treeNavigation.js';
+import { changeNavigation, revealParent, revealScenario } from './treeNavigation.js';
 import readStubDocument from './readStubDocument.js';
 
 const initial = {
@@ -70,7 +70,7 @@ export default function useScenarioPanel(project, runtime) {
     }
     load({
       id, address, kind, editorSession: {},
-      stubName: address.stub.slice(address.stub.lastIndexOf('/') + 1),
+      stubName: address.stub,
       label: kind === 'mapping' ? 'Mapping' : 'Ответ',
     });
   }
@@ -127,15 +127,7 @@ export default function useScenarioPanel(project, runtime) {
     const tab = other.takeMapping(address);
     if (tab) showTab(tab);
     else openDocument(address, 'mapping');
-    update(panel => {
-      const collapsedGroups = new Set(panel.collapsedGroups);
-      for (const key of collapsedGroups) {
-        const [type, path, group] = JSON.parse(key);
-        if (type === 'scenarioGroup' && address.scenario.startsWith(path + '/')) collapsedGroups.delete(key);
-        if (type === 'stubGroup' && path === address.scenario && address.stub.startsWith(group + '/')) collapsedGroups.delete(key);
-      }
-      return { ...panel, collapsedGroups, selected: address.scenario, expanded: new Set(panel.expanded).add(address.scenario) };
-    }, address.project);
+    update(panel => revealScenario(panel, address.scenario), address.project);
   }
 
   return {
