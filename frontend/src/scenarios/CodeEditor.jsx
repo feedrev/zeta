@@ -15,33 +15,46 @@ const theme = EditorView.theme({
   '&.cm-focused': { outline: 'none' },
 }, { dark: true });
 
+// Cached state can outlive the view. Its handlers must only close over the session.
+function createEditorState(session, value) {
+  return EditorState.create({
+    doc: value,
+    extensions: [
+      keymap.of([{ key: 'Mod-s', run: (view) => {
+        const callbacks = session.callbacks;
+        if (callbacks && !callbacks.readOnly) callbacks.onSave?.(view.state.doc.toString());
+        return true;
+      } }]),
+      basicSetup, theme, editorHighlighting,
+      session.presentation.of([]),
+      EditorView.updateListener.of((update) => {
+        const callbacks = session.callbacks;
+        if (!callbacks || callbacks.readOnly || !update.docChanged) return;
+        if (update.transactions.some(transaction => transaction.annotation(externalChange))) return;
+        callbacks.onChange(update.state.doc.toString());
+      }),
+    ],
+  });
+}
+
 // A trimmed legacy editor: native state/history, JSON/XML and resize observation.
 // No validation, server lifecycle, background reads or draft recovery machinery.
 export default function CodeEditor({ document, value, session, onChange, onSave, readOnly = false }) {
   const host = useRef(null);
   const viewRef = useRef(null);
 
-  useLayoutEffect(() => { session.callbacks = { onChange, onSave, readOnly }; });
+  useLayoutEffect(() => {
+    const callbacks = { onChange, onSave, readOnly };
+    session.callbacks = callbacks;
+    return () => {
+      if (session.callbacks === callbacks) session.callbacks = null;
+    };
+  }, [session, onChange, onSave, readOnly]);
 
   useLayoutEffect(() => {
     session.presentation ??= new Compartment();
     const cachedState = session.state && session.presentation.get(session.state) !== undefined ? session.state : null;
-    const state = cachedState ?? EditorState.create({
-      doc: value,
-      extensions: [
-        keymap.of([{ key: 'Mod-s', run: (view) => {
-          if (!session.callbacks.readOnly) session.callbacks.onSave?.(view.state.doc.toString());
-          return true;
-        } }]),
-        basicSetup, theme, editorHighlighting,
-        session.presentation.of([]),
-        EditorView.updateListener.of((update) => {
-          if (!session.callbacks.readOnly && update.docChanged && !update.transactions.some((transaction) => transaction.annotation(externalChange))) {
-            session.callbacks.onChange(update.state.doc.toString());
-          }
-        }),
-      ],
-    });
+    const state = cachedState ?? createEditorState(session, value);
     const view = new EditorView({ parent: host.current, state });
     viewRef.current = view;
     const observer = new ResizeObserver(() => view.requestMeasure());

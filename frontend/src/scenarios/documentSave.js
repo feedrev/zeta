@@ -48,7 +48,6 @@ export async function saveSnapshot(tab, snapshot, runtime) {
 
   const patch = { saving: false, saveMessage: messages.join(' ') };
   if (result?.saved === true) {
-    if (bytes !== undefined) patch.bytes = bytes;
     return { ...patch, saved: snapshot, mixedLineEndings: false, outcomeUnknown: false };
   }
   return { ...patch, outcomeUnknown: unknown || tab.outcomeUnknown };

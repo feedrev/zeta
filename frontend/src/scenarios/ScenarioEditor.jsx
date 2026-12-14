@@ -14,7 +14,7 @@ function DocumentContent({ tab, panel }) {
     );
   }
   if (tab.format === 'BINARY') {
-    return <p className="scenario-editor-empty">Тело ответа ({tab.bytes.length} байт) содержит двоичные данные или использует другую кодировку. Текстовый просмотр недоступен.</p>;
+    return <p className="scenario-editor-empty">Тело ответа ({tab.byteLength} байт) содержит двоичные данные или использует другую кодировку. Текстовый просмотр недоступен.</p>;
   }
   return <CodeEditor document={tab} session={tab.editorSession} value={tab.text}
     onChange={text => panel.changeDocument(tab, text)}

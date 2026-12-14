@@ -17,7 +17,6 @@ import java.nio.file.SecureDirectoryStream;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Set;
-import java.util.UUID;
 
 import static local.zeta.catalog.CatalogMutationException.Outcome.APPLIED;
 import static local.zeta.catalog.CatalogMutationException.Outcome.UNCHANGED;
@@ -119,10 +118,6 @@ final class CatalogFiles {
         }
     }
 
-    static void moveDirectory(Path source, Path target) throws IOException {
-        move(source, target, true, null);
-    }
-
     static void moveDirectory(Path source, Path target, Runnable onMoved) throws IOException {
         move(source, target, true, onMoved);
     }
@@ -141,11 +136,7 @@ final class CatalogFiles {
                 SecureFileAccess.requireRegularFile(from, name);
             }
             SecureFileAccess.requireAbsent(to, target.getFileName());
-            if (onMoved == null) {
-                from.move(name, to, target.getFileName());
-            } else {
-                moveAndRecord(from, to, source, target, onMoved);
-            }
+            moveAndRecord(from, to, source, target, onMoved);
         }
     }
 
@@ -206,24 +197,6 @@ final class CatalogFiles {
             }
         } catch (DirectoryIteratorException failure) {
             throw failure.getCause();
-        }
-    }
-
-    static void deleteDirectory(Path source) throws IOException {
-        WorkspaceDeletion.validateTree(source);
-        Path staging = source.resolveSibling(TEMPORARY_PREFIX + UUID.randomUUID());
-        moveDirectory(source, staging);
-        try {
-            WorkspaceDeletion.deleteTree(staging);
-        } catch (IOException | RuntimeException failure) {
-            throw new WorkspaceException(WorkspaceErrorCode.CLEANUP_FAILED,
-                    "The object was removed, but cleanup of its temporary directory failed", failure);
-        }
-    }
-
-    static void copyDirectory(Path source, Path target) throws IOException {
-        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(source)) {
-            publishDirectory(target, staging -> copyContents(directory, staging));
         }
     }
 

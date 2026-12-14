@@ -12,7 +12,7 @@ function textContent(source, format) {
 }
 
 function bodyContent(bytes) {
-  const binary = { format: 'BINARY', bytes };
+  const binary = { format: 'BINARY', byteLength: bytes.byteLength };
   let text;
   try {
     text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
@@ -28,7 +28,7 @@ function bodyContent(bytes) {
   const start = text.trimStart();
   const json = start.startsWith('{') || start.startsWith('[');
   const format = start.startsWith('<') ? 'XML' : json ? 'JSON' : 'TEXT';
-  return { bytes, ...textContent(text, format) };
+  return textContent(text, format);
 }
 
 export default async function readStubDocument(address, kind, signal) {
