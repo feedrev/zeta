@@ -4,6 +4,8 @@ import local.zeta.catalog.address.ProjectAddress;
 import local.zeta.catalog.address.ScenarioAddress;
 import local.zeta.catalog.address.ScenarioGroupAddress;
 import local.zeta.catalog.address.StubAddress;
+import local.zeta.catalog.storage.StoredStubReader;
+import local.zeta.catalog.storage.StubInventory;
 import local.zeta.naming.CatalogNames;
 import local.zeta.workspace.SecureFileAccess;
 import local.zeta.workspace.WorkspaceDeletion;
@@ -34,9 +36,11 @@ import static local.zeta.naming.CatalogNames.TEMPORARY_PREFIX;
 /** Resolves scenario objects and applies the same layout rules to reads and mutations. */
 final class ScenarioTree {
     private final CatalogPaths paths;
+    private final StoredStubReader reader;
 
-    ScenarioTree(CatalogPaths paths) {
+    ScenarioTree(CatalogPaths paths, StoredStubReader reader) {
         this.paths = paths;
+        this.reader = reader;
     }
 
     Path resolveScenario(ScenarioAddress scenario) throws IOException {
@@ -60,17 +64,16 @@ final class ScenarioTree {
     }
 
     void transfer(ScenarioGroupAddress from, ScenarioGroupAddress to, ScenarioTreeEntry.Kind kind,
-                  boolean copy, StubWorkspace stubs) throws IOException {
-        transfer(from, to, kind, copy, stubs, false);
+                  boolean copy) throws IOException {
+        transfer(from, to, kind, copy, false);
     }
 
-    void validateMove(ScenarioGroupAddress from, ScenarioGroupAddress to, ScenarioTreeEntry.Kind kind,
-                      StubWorkspace stubs) throws IOException {
-        transfer(from, to, kind, false, stubs, true);
+    void validateMove(ScenarioGroupAddress from, ScenarioGroupAddress to, ScenarioTreeEntry.Kind kind) throws IOException {
+        transfer(from, to, kind, false, true);
     }
 
     private void transfer(ScenarioGroupAddress from, ScenarioGroupAddress to, ScenarioTreeEntry.Kind kind,
-                          boolean copy, StubWorkspace stubs, boolean checkOnly) throws IOException {
+                          boolean copy, boolean checkOnly) throws IOException {
         if (!from.getProject().equals(to.getProject())) {
             throw invalidPath("Scenario objects can only be transferred within a project");
         }
@@ -83,7 +86,7 @@ final class ScenarioTree {
         Path sourceResponses = paths.responseBranch(from);
         Path targetResponses = paths.responseBranch(to);
         List<Path> populatedScenarios = new ArrayList<>();
-        boolean hasResponseBranch = validateSource(from, kind, stubs, populatedScenarios);
+        boolean hasResponseBranch = validateSource(from, kind, populatedScenarios);
 
         try (SecureDirectoryStream<Path> parent = SecureFileAccess.openSecureDirectory(target.getParent())) {
             SecureFileAccess.requireAbsent(parent, target.getFileName());
@@ -118,8 +121,8 @@ final class ScenarioTree {
         changes.cleanup(!copy && hasResponseBranch ? sourceResponses.getParent() : null, paths.responseRoot());
     }
 
-    void delete(ScenarioGroupAddress location, ScenarioTreeEntry.Kind kind, StubWorkspace stubs) throws IOException {
-        boolean hasResponseBranch = validateDeletion(location, kind, stubs);
+    void delete(ScenarioGroupAddress location, ScenarioTreeEntry.Kind kind) throws IOException {
+        boolean hasResponseBranch = validateDeletion(location, kind);
         Path source = paths.scenarioTreePath(location);
         Path responses = paths.responseBranch(location);
 
@@ -134,10 +137,10 @@ final class ScenarioTree {
         changes.cleanup(hasResponseBranch ? responses.getParent() : null, paths.responseRoot());
     }
 
-    boolean validateDeletion(ScenarioGroupAddress location, ScenarioTreeEntry.Kind kind, StubWorkspace stubs)
+    boolean validateDeletion(ScenarioGroupAddress location, ScenarioTreeEntry.Kind kind)
             throws IOException {
         Path source = resolveSource(location, kind);
-        boolean hasResponseBranch = validateSource(location, kind, stubs, new ArrayList<>());
+        boolean hasResponseBranch = validateSource(location, kind, new ArrayList<>());
         WorkspaceDeletion.validateTree(source);
         if (hasResponseBranch) WorkspaceDeletion.validateTree(paths.responseBranch(location));
         return hasResponseBranch;
@@ -231,11 +234,11 @@ final class ScenarioTree {
         }
     }
 
-    boolean validateProject(ProjectAddress project, StubWorkspace stubs) throws IOException {
-        return validateSource(ScenarioGroupAddress.root(project), GROUP, stubs, new ArrayList<>());
+    boolean validateProject(ProjectAddress project) throws IOException {
+        return validateSource(ScenarioGroupAddress.root(project), GROUP, new ArrayList<>());
     }
 
-    private boolean validateSource(ScenarioGroupAddress location, ScenarioTreeEntry.Kind kind, StubWorkspace stubs,
+    private boolean validateSource(ScenarioGroupAddress location, ScenarioTreeEntry.Kind kind,
                                    List<Path> populatedScenarios) throws IOException {
         Path source = paths.scenarioTreePath(location);
         Path responses = paths.responseBranch(location);
@@ -254,7 +257,7 @@ final class ScenarioTree {
                 Path childPath = paths.scenarioTreePath(child);
                 ScenarioTreeEntry.Kind childKind = kindOf(childPath);
                 requireHealthy(childKind);
-                validateSource(child, childKind, stubs, populatedScenarios);
+                validateSource(child, childKind, populatedScenarios);
             }
         } catch (DirectoryIteratorException failure) {
             throw failure.getCause();
@@ -262,10 +265,11 @@ final class ScenarioTree {
 
         if (kind == SCENARIO) {
             ScenarioAddress scenario = new ScenarioAddress(location.getProject(), location.getPath());
-            StubTreeInventory inventory = new StubTreeInventory(false, Integer.MAX_VALUE);
+            StubInventory inventory = new StubInventory(false, Integer.MAX_VALUE);
             List<String> names = inventory.read(paths.mappingsRoot(scenario), paths.scenarioResponses(scenario));
             for (String name : names) {
-                stubs.readStoredMapping(new StubAddress(scenario, name), null);
+                StubAddress stub = new StubAddress(scenario, name);
+                reader.readMapping(paths.mappingFile(stub), paths.responseFile(stub), null);
             }
             if (!names.isEmpty()) populatedScenarios.add(responses);
             children.add(responses.getFileSystem().getPath(BODY_FILES));

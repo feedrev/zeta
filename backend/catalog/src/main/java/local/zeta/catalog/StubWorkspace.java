@@ -3,8 +3,8 @@ package local.zeta.catalog;
 import local.zeta.catalog.address.ScenarioAddress;
 import local.zeta.catalog.address.StubAddress;
 import local.zeta.catalog.mapping.CatalogMapping;
+import local.zeta.catalog.storage.StoredStubReader;
 import local.zeta.naming.CatalogNames;
-import local.zeta.workspace.ScenarioMappingBudget;
 import local.zeta.workspace.SecureFileAccess;
 import local.zeta.workspace.WorkspaceErrorCode;
 import local.zeta.workspace.WorkspaceException;
@@ -19,8 +19,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryIteratorException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
-import java.nio.file.NoSuchFileException;
-import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.nio.file.SecureDirectoryStream;
 import java.nio.file.StandardOpenOption;
@@ -43,12 +41,14 @@ final class StubWorkspace {
 
     private final ScenarioTree scenarios;
     private final CatalogPaths paths;
+    private final StoredStubReader reader;
     private final WorkspaceFileWriter writer;
     private final int maxFileBytes;
 
-    StubWorkspace(ScenarioTree scenarios, CatalogPaths paths, int maxFileBytes) {
+    StubWorkspace(ScenarioTree scenarios, CatalogPaths paths, StoredStubReader reader, int maxFileBytes) {
         this.scenarios = scenarios;
         this.paths = paths;
+        this.reader = reader;
         this.writer = new WorkspaceFileWriter(maxFileBytes);
         this.maxFileBytes = maxFileBytes;
     }
@@ -109,17 +109,13 @@ final class StubWorkspace {
         return WorkspaceReader.readFileBytes(file, maxFileBytes);
     }
 
-    void checkBodySize(StubAddress stub, ScenarioMappingBudget budget) throws IOException {
-        WorkspaceReader.checkReadableFileSize(paths.responseFile(stub), maxFileBytes, budget);
-    }
-
     String readMappingFile(Path file) throws IOException {
         return WorkspaceReader.readFile(file, maxFileBytes);
     }
 
     String readMapping(StubAddress stub) throws IOException {
         scenarios.resolveScenario(stub.getScenario());
-        return readStoredMapping(stub, null);
+        return reader.readMapping(paths.mappingFile(stub), paths.responseFile(stub), null);
     }
 
     void validateMappingSave(StubAddress stub, String text) throws IOException {
@@ -150,31 +146,6 @@ final class StubWorkspace {
     void saveBody(StubAddress stub, byte[] bytes) throws IOException {
         readMapping(stub);
         writer.writeFileWithOutcome(paths.responseFile(stub), bytes);
-    }
-
-    String readStoredMapping(StubAddress stub, ScenarioMappingBudget budget) throws IOException {
-        String text = WorkspaceReader.readFile(paths.mappingFile(stub), maxFileBytes, budget);
-        try {
-            CatalogMapping.validate(text, bodyFileName(stub));
-        } catch (WorkspaceException failure) {
-            throw damagedStub("The stored mapping violates the rules for a managed response", failure);
-        }
-        requireBody(paths.responseFile(stub));
-        return text;
-    }
-
-    private static void requireBody(Path body) throws IOException {
-        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(body.getParent())) {
-            SecureFileAccess.requireRegularFile(directory, body.getFileName());
-        } catch (NoSuchFileException | NotDirectoryException failure) {
-            throw damagedStub("The stub's response file is missing or invalid", failure);
-        } catch (WorkspaceException failure) {
-            if (failure.getProblem() == WorkspaceErrorCode.NOT_FILE
-                    || failure.getProblem() == WorkspaceErrorCode.FORBIDDEN_PATH) {
-                throw damagedStub("The stub's response file is missing or invalid", failure);
-            }
-            throw failure;
-        }
     }
 
     private static void publishStub(SecureDirectoryStream<Path> mappings, Path mapping, String initial,
@@ -248,9 +219,5 @@ final class StubWorkspace {
             if (inspectionFailure != failure) failure.addSuppressed(inspectionFailure);
             return true;
         }
-    }
-
-    static WorkspaceException damagedStub(String message, Throwable failure) {
-        return new WorkspaceException(WorkspaceErrorCode.DAMAGED_STUB, message, failure);
     }
 }

@@ -2,6 +2,8 @@ package local.zeta.catalog;
 
 import local.zeta.catalog.address.ScenarioAddress;
 import local.zeta.catalog.address.StubAddress;
+import local.zeta.catalog.storage.StoredStubReader;
+import local.zeta.catalog.storage.StubInventory;
 import local.zeta.workspace.ScenarioMappingBudget;
 import local.zeta.workspace.SecureFileAccess;
 import local.zeta.workspace.WorkspaceErrorCode;
@@ -19,19 +21,19 @@ import static local.zeta.naming.CatalogNames.TEMPORARY_PREFIX;
 
 final class ScenarioBundleReader {
     private final ScenarioTree scenarios;
-    private final StubWorkspace workspace;
+    private final StoredStubReader reader;
     private final CatalogPaths paths;
     private final int maxStubs;
     private final long maxMappingBytes;
     private final long maxBodyBytes;
 
-    ScenarioBundleReader(ScenarioTree scenarios, StubWorkspace workspace, CatalogPaths paths,
+    ScenarioBundleReader(ScenarioTree scenarios, StoredStubReader reader, CatalogPaths paths,
                          int maxStubs, long maxMappingBytes, long maxBodyBytes) {
         if (maxStubs < 1) throw new IllegalArgumentException("ZETA_MAX_SCENARIO_MAPPINGS must be positive");
         if (maxMappingBytes < 1) throw new IllegalArgumentException("ZETA_MAX_SCENARIO_MAPPING_BYTES must be positive");
         if (maxBodyBytes < 1) throw new IllegalArgumentException("ZETA_MAX_SCENARIO_BODY_BYTES must be positive");
         this.scenarios = scenarios;
-        this.workspace = workspace;
+        this.reader = reader;
         this.paths = paths;
         this.maxStubs = maxStubs;
         this.maxMappingBytes = maxMappingBytes;
@@ -45,8 +47,9 @@ final class ScenarioBundleReader {
         List<ScenarioBundle.Stub> stubs = new ArrayList<>();
         for (String name : stubNames) {
             StubAddress stub = new StubAddress(address, name);
-            String mapping = workspace.readStoredMapping(stub, mappingBudget);
-            workspace.checkBodySize(stub, bodyBudget);
+            Path body = paths.responseFile(stub);
+            String mapping = reader.readMapping(paths.mappingFile(stub), body, mappingBudget);
+            reader.checkBodySize(body, bodyBudget);
             stubs.add(new ScenarioBundle.Stub(stub, mapping, CatalogPaths.bodyFileName(stub),
                     paths.wireMockKey(stub)));
         }
@@ -64,17 +67,18 @@ final class ScenarioBundleReader {
         ScenarioMappingBudget bodyBudget = ScenarioMappingBudget.forBodies(maxBodyBytes);
         for (String name : stubNames) {
             StubAddress stub = new StubAddress(address, name);
+            Path body = paths.responseFile(stub);
             boolean replacing = stub.equals(target);
             if (replacing && replacingMapping) {
                 mappingBudget.consume(replacementBytes);
             } else {
-                workspace.readStoredMapping(stub, mappingBudget);
+                reader.readMapping(paths.mappingFile(stub), body, mappingBudget);
             }
 
             if (replacing && !replacingMapping) {
                 bodyBudget.consume(replacementBytes);
             } else {
-                workspace.checkBodySize(stub, bodyBudget);
+                reader.checkBodySize(body, bodyBudget);
             }
         }
     }
@@ -82,7 +86,7 @@ final class ScenarioBundleReader {
     private List<String> stubNames(ScenarioAddress address) throws IOException {
         Path scenario = scenarios.resolveScenario(address);
         checkScenarioRoot(scenario);
-        StubTreeInventory inventory = new StubTreeInventory(true, maxStubs);
+        StubInventory inventory = new StubInventory(true, maxStubs);
         return inventory.read(paths.mappingsRoot(address), paths.scenarioResponses(address));
     }
 

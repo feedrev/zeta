@@ -4,6 +4,7 @@ import local.zeta.catalog.address.ProjectAddress;
 import local.zeta.catalog.address.ScenarioAddress;
 import local.zeta.catalog.address.ScenarioGroupAddress;
 import local.zeta.catalog.address.StubAddress;
+import local.zeta.catalog.storage.StoredStubReader;
 import local.zeta.naming.CatalogNames;
 import local.zeta.workspace.SecureFileAccess;
 import local.zeta.workspace.WorkspaceDeletion;
@@ -53,10 +54,11 @@ public final class Catalog {
             throw new IllegalArgumentException("File size limit must be between 1 and 2147483646 bytes");
         }
         this.paths = new CatalogPaths(root);
-        this.scenarios = new ScenarioTree(paths);
-        this.stubs = new StubWorkspace(scenarios, paths, maxFileBytes);
+        StoredStubReader reader = new StoredStubReader(maxFileBytes);
+        this.scenarios = new ScenarioTree(paths, reader);
+        this.stubs = new StubWorkspace(scenarios, paths, reader, maxFileBytes);
         this.stubStructure = new StubStructure(stubs, paths);
-        this.bundleReader = new ScenarioBundleReader(scenarios, stubs, paths,
+        this.bundleReader = new ScenarioBundleReader(scenarios, reader, paths,
                 WorkspaceEnvironment.maxScenarioMappings(environment),
                 WorkspaceEnvironment.maxScenarioMappingBytes(environment), WorkspaceEnvironment.maxScenarioBodyBytes(environment));
         try (SecureDirectoryStream<Path> ignored = SecureFileAccess.openSecureDirectory(paths.root())) {
@@ -186,7 +188,7 @@ public final class Catalog {
     private boolean validateProject(ProjectAddress project, Path source) throws IOException {
         ProjectLayout.validateProjectRoot(paths.root(), source);
         CatalogFiles.validateOwnedDirectory(paths.library(project));
-        return scenarios.validateProject(project, stubs);
+        return scenarios.validateProject(project);
     }
 
     public synchronized List<ScenarioTreeEntry> listScenarioTree(ScenarioGroupAddress group) {
@@ -237,14 +239,14 @@ public final class Catalog {
 
     public synchronized void deleteScenarioGroup(ScenarioGroupAddress group) {
         catalogOperation(() -> {
-            scenarios.delete(group, GROUP, stubs);
+            scenarios.delete(group, GROUP);
             return null;
         });
     }
 
     public synchronized void deleteScenario(ScenarioAddress scenario) {
         catalogOperation(() -> {
-            scenarios.delete(scenario.location(), SCENARIO, stubs);
+            scenarios.delete(scenario.location(), SCENARIO);
             return null;
         });
     }
@@ -261,7 +263,7 @@ public final class Catalog {
                                                        String name) {
         ScenarioGroupAddress target = new ScenarioGroupAddress(parent.getProject(), parent.childPath(name));
         catalogOperation(() -> {
-            scenarios.validateMove(group, target, GROUP, stubs);
+            scenarios.validateMove(group, target, GROUP);
             return null;
         });
     }
@@ -269,24 +271,24 @@ public final class Catalog {
     public synchronized void validateScenarioMove(ScenarioAddress scenario, ScenarioGroupAddress parent, String name) {
         ScenarioAddress target = new ScenarioAddress(parent.getProject(), parent.childPath(name));
         catalogOperation(() -> {
-            scenarios.validateMove(scenario.location(), target.location(), SCENARIO, stubs);
+            scenarios.validateMove(scenario.location(), target.location(), SCENARIO);
             return null;
         });
     }
 
     public synchronized void validateScenarioGroupDeletion(ScenarioGroupAddress group) {
-        catalogOperation(() -> scenarios.validateDeletion(group, GROUP, stubs));
+        catalogOperation(() -> scenarios.validateDeletion(group, GROUP));
     }
 
     public synchronized void validateScenarioDeletion(ScenarioAddress scenario) {
-        catalogOperation(() -> scenarios.validateDeletion(scenario.location(), SCENARIO, stubs));
+        catalogOperation(() -> scenarios.validateDeletion(scenario.location(), SCENARIO));
     }
 
     private ScenarioGroupAddress transferScenarioGroup(ScenarioGroupAddress from, ScenarioGroupAddress parent,
                                                        String name, boolean copy) {
         ScenarioGroupAddress target = new ScenarioGroupAddress(parent.getProject(), parent.childPath(name));
         return addressedMutation(target, () -> {
-            scenarios.transfer(from, target, GROUP, copy, stubs);
+            scenarios.transfer(from, target, GROUP, copy);
             return target;
         });
     }
@@ -294,7 +296,7 @@ public final class Catalog {
     private ScenarioAddress transferScenario(ScenarioAddress from, ScenarioGroupAddress parent, String name, boolean copy) {
         ScenarioAddress target = new ScenarioAddress(parent.getProject(), parent.childPath(name));
         return addressedMutation(target, () -> {
-            scenarios.transfer(from.location(), target.location(), SCENARIO, copy, stubs);
+            scenarios.transfer(from.location(), target.location(), SCENARIO, copy);
             return target;
         });
     }

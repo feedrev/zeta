@@ -1,4 +1,4 @@
-package local.zeta.catalog;
+package local.zeta.catalog.storage;
 
 import local.zeta.naming.CatalogNames;
 import local.zeta.workspace.SecureFileAccess;
@@ -16,22 +16,22 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
-import static local.zeta.catalog.StubWorkspace.damagedStub;
+import static local.zeta.catalog.storage.StoredStubReader.damagedStub;
 import static local.zeta.naming.CatalogNames.BODY_SUFFIX;
 import static local.zeta.naming.CatalogNames.MAPPING_SUFFIX;
 import static local.zeta.naming.CatalogNames.TEMPORARY_PREFIX;
 
 /** Strict inventory for scenario bundles and operations on whole scenarios. */
-final class StubTreeInventory {
+public final class StubInventory {
     private final boolean ignoreTemporary;
     private final int maxStubs;
 
-    StubTreeInventory(boolean ignoreTemporary, int maxStubs) {
+    public StubInventory(boolean ignoreTemporary, int maxStubs) {
         this.ignoreTemporary = ignoreTemporary;
         this.maxStubs = maxStubs;
     }
 
-    List<String> read(Path mappings, Path bodies) throws IOException {
+    public List<String> read(Path mappings, Path bodies) throws IOException {
         Set<String> names = new TreeSet<>();
         try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(mappings)) {
             for (Path child : directory) {
