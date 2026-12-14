@@ -203,7 +203,6 @@ button:focus-visible, select:focus-visible {
   border-bottom: 1px solid var(--border-color);
 }
 .selected-scenario-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
-.scenario-actions { display: flex; flex-wrap: wrap; gap: 4px; flex-shrink: 0; max-width: 100%; }
 .compact-button {
   max-width: 100%;
   padding: 3px 7px;
@@ -216,7 +215,6 @@ button:focus-visible, select:focus-visible {
 }
 .compact-button:hover:not(:disabled) { background: var(--hover-bg); }
 .compact-button:disabled { color: var(--text-secondary); opacity: .4; cursor: default; }
-.scenario-unsaved-note { margin: 0; padding: 4px 8px; border-bottom: 1px solid var(--border-color); color: #d6ae58; font-size: 11px; }
 .scenario-body {
   display: grid;
   grid-template-columns: minmax(155px, 36%) minmax(0, 1fr);
@@ -290,9 +288,6 @@ button:focus-visible, select:focus-visible {
 .scenario-stubs { border-left: 1px solid var(--border-color); }
 .scenario-stub { padding: 3px 4px 5px 0; }
 .stub-name { display: flex; align-items: center; gap: 5px; min-width: 0; height: 22px; }
-.protocol-badge { flex-shrink: 0; font-size: 9px; font-weight: 600; letter-spacing: .02em; }
-.protocol-rest { color: #6aab73; }
-.protocol-soap { color: #6897bb; }
 .stub-file-actions { display: flex; flex-wrap: wrap; gap: 2px; }
 .stub-file-actions button {
   display: inline-flex;
@@ -442,8 +437,6 @@ input:focus-visible, textarea:focus-visible { outline: 2px solid var(--focus-rin
 .journal-actions { display: flex; align-items: center; gap: 5px; }
 .journal-actions select { flex: 1; }
 .journal-actions button { flex-shrink: 0; }
-.journal-summary { display: flex; justify-content: space-between; gap: 6px; min-width: 0; padding: 3px 8px; border-bottom: 1px solid var(--border-color); color: var(--text-secondary); font-size: 10px; }
-.journal-summary > span:first-child { flex-shrink: 0; }
 .journal-workspace { flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
 .journal-workspace > [data-group] { height: 100%; }
 .journal-scroll { height: 100%; min-height: 0; min-width: 0; overflow: auto; }

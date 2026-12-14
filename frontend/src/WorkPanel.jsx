@@ -1,6 +1,5 @@
 import React from 'react';
 import Icon from './Icons.jsx';
-import SectionContent from './SectionContent.jsx';
 import { sections } from './sections.js';
 
 export default function WorkPanel({ side, sectionId, canHide, onHide, children }) {
@@ -19,7 +18,7 @@ export default function WorkPanel({ side, sectionId, canHide, onHide, children }
           <Icon name={side === 'left' ? 'hideLeft' : 'hideRight'} />
         </button>
       </header>
-      {React.Children.toArray(children).length ? children : <SectionContent title={section.title} />}
+      {children}
     </section>
   );
 }

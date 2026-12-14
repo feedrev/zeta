@@ -1,25 +1,3 @@
-export function historyKey(entry) {
-  return entry.origin ? `${entry.origin.projectId}/${entry.origin.scenarioId}` : 'noScenario';
-}
-
-export function historyLabel(entry) {
-  return entry.origin ? `${entry.origin.projectName} / ${entry.origin.scenarioName}` : 'История без сценария';
-}
-
-export function historyScopes(entries) {
-  return [
-    { key: 'all', label: 'Все истории Runtime' },
-    { key: 'noScenario', label: 'История без сценария' },
-    ...Array.from(new Map(entries.filter((entry) => entry.origin)
-      .map((entry) => [historyKey(entry), { key: historyKey(entry), label: historyLabel(entry) }])).values()),
-  ];
-}
-
-export function filterJournal(entries, scope, filter) {
-  return entries.filter((entry) => (scope === 'all' || historyKey(entry) === scope)
-    && (filter === 'all' || entry.matched === (filter === 'matched')));
-}
-
 export function contentFormat(value) {
   const contentType = Object.entries(value?.headers ?? {}).find(([name]) => name.toLowerCase() === 'content-type')?.[1];
   const type = String(contentType ?? '').toLowerCase();
@@ -28,11 +6,6 @@ export function contentFormat(value) {
   if (type) return 'TEXT';
   const text = typeof value?.body === 'string' ? value.body : '';
   return /^\s*</.test(text) ? 'XML' : /^\s*[{[]/.test(text) ? 'JSON' : 'TEXT';
-}
-
-export function requestSearchContext(entry) {
-  return { id: entry.id, method: entry.method, url: entry.url, timestamp: entry.timestamp,
-    history: historyLabel(entry), expectedFormat: entry.expectedFormat ?? contentFormat(entry.request) };
 }
 
 // Deliberately just a format-based demonstration, never a WireMock matching engine.

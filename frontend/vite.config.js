@@ -12,7 +12,7 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       [apiPrefix]: {
-        target: process.env.ZETA_API_TARGET || 'http://127.0.0.1:18083',
+        target: process.env.ZETA_API_TARGET || 'http://127.0.0.1:18081',
         rewrite: path => '/__admin/zeta/api/' + path.slice(apiPrefix.length),
       },
     },

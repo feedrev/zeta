@@ -4,7 +4,6 @@ import React from 'react';
 const shapes = {
   refresh: <path d="M14 2v5H9M14 7a6 6 0 1 0-.5 4" />,
   copy: <><path d="M5 2h8v9H5zM2 5v9h8" /></>,
-  copyStub: <><path d="M5 2h8v9H5zM2 5v9h8" /><path d="M7 5h4M7 8h4" /></>,
   paste: <><path d="M5 3H3v11h10V3h-2M5 2h6v3H5zM5 8h6M5 11h4" /></>,
   plus: <path d="M8 2.5v11M2.5 8h11" />,
   newFolder: <><path d="M1.5 4.5V3h5l2 2h6v8h-13z" /><path d="M8 7v4M6 9h4" /></>,
@@ -21,7 +20,6 @@ const shapes = {
   save: <><path d="M2.5 2.5h9l2 2v9h-11z" /><path d="M5 2.5v4h6v-4M5 13.5V9h6v4.5" /></>,
   close: <path d="m4 4 8 8M12 4l-8 8" />,
   scenario: <><path d="M1.5 4.5V3h5l2 2h6v8h-13z" /><path d="m8 6 2.5 2.5L8 11 5.5 8.5z" /></>,
-  responses: <><path d="M5 2h8v9H5zM2 5v9h8" /><path d="M7 5h4M7 8h3" /></>,
   search: <><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3 3" /></>,
   journal: <><path d="M3 2h10v12H3zM6 5h5M6 8h5M6 11h5" /><path d="M4.5 5h0M4.5 8h0M4.5 11h0" /></>,
   hideLeft: <><path d="M2 2h12v12H2zM5 2v12" /><path d="m10 5-3 3 3 3" /></>,

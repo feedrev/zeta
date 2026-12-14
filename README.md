@@ -42,7 +42,7 @@ curl -X POST http://127.0.0.1:18082/api/orders
 
 ### Данные и API
 
-Catalog хранится в `.local/dev/catalog/` и `.local/demo/catalog/`. Остановка сохраняет данные. Примеры из `docker/demo/` копируются только при создании корня demo. Изменённые и удалённые примеры при перезапуске не восстанавливаются. Старые workspace и отдельные технические каталоги 4.8 не мигрируют. Не подключайте к одному корню два процесса.
+Catalog хранится в `.local/dev/catalog/` и `.local/demo/catalog/`. Остановка сохраняет данные. Примеры из `docker/demo/` копируются только при создании корня demo. Изменённые и удалённые примеры при перезапуске не восстанавливаются. Данные из других каталогов не переносятся автоматически. Не подключайте к одному корню два процесса.
 
 При обращении из браузера используйте именно `127.0.0.1`. UI обращается к `/__zeta/api` на своём origin. Vite и Nginx передают запросы в `/__admin/zeta/api`. Порты UI можно изменить через `ZETA_VITE_PORT` (dev) и `ZETA_WEB_PORT` (demo), порт WireMock — через `ZETA_API_PORT` для выбранного режима. При изменении портов используйте те же переменные для остановки.
 
@@ -55,4 +55,4 @@ curl http://127.0.0.1:18082/__admin/zeta/api/projects
 
 `make build` создаёт `backend/extension/target/zeta-wiremock-extension.jar` с Catalog и Web UI. `make build OUT=dir` дополнительно копирует JAR в указанный каталог. `make help` показывает команды. Штатные сборки пропускают компиляцию и запуск тестов. Отдельная команда `make test` требует адаптации старых тестов.
 
-[Подключение backend](backend/README.md) · [Разработка UI](frontend/README.md) · [Технический запуск 4.8](docker/catalog.md)
+[Подключение backend](backend/README.md) · [Разработка UI](frontend/README.md) · [HTTP API](backend/openapi.yaml)

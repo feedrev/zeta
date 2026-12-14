@@ -51,7 +51,7 @@ export default function ResponsesSection({ side, project, panel, demo }) {
     panel.openResponse(result.id);
   };
   const copy = (id) => {
-    demo.copyResponse(id);
+    demo.copyResponse(panel.items[id]);
     panel.patch({ error: null, message: 'Сохранённый ответ скопирован в буфер Zeta.' });
   };
 
