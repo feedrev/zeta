@@ -181,7 +181,7 @@ final class ScenarioTree {
     private Path resolveGroup(ScenarioGroupAddress group) throws IOException {
         Path project = paths.project(group.getProject());
         try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(project.getParent())) {
-            Catalog.requireProject(directory, project.getFileName());
+            ProjectLayout.requireProject(directory, project.getFileName());
         }
 
         ScenarioGroupAddress currentGroup = ScenarioGroupAddress.root(group.getProject());

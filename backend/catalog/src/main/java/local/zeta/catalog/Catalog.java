@@ -10,14 +10,11 @@ import local.zeta.workspace.WorkspaceDeletion;
 import local.zeta.workspace.WorkspaceEnvironment;
 import local.zeta.workspace.WorkspaceErrorCode;
 import local.zeta.workspace.WorkspaceException;
-import local.zeta.workspace.WorkspacePaths;
 
 import java.io.IOException;
 import java.nio.file.AccessMode;
 import java.nio.file.DirectoryIteratorException;
 import java.nio.file.FileAlreadyExistsException;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SecureDirectoryStream;
@@ -25,16 +22,12 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 import static local.zeta.catalog.ScenarioTreeEntry.Kind.GROUP;
 import static local.zeta.catalog.ScenarioTreeEntry.Kind.SCENARIO;
-import static local.zeta.naming.CatalogNames.LIBRARY;
-import static local.zeta.naming.CatalogNames.SCENARIOS;
 
 /** Operations for a dedicated root managed by one Catalog instance. */
 public final class Catalog {
-    private final Path root;
     private final CatalogPaths paths;
     private final ScenarioTree scenarios;
     private final StubWorkspace stubs;
@@ -59,35 +52,44 @@ public final class Catalog {
         if (maxFileBytes < 1 || maxFileBytes == Integer.MAX_VALUE) {
             throw new IllegalArgumentException("File size limit must be between 1 and 2147483646 bytes");
         }
-        this.root = normalizeRoot(root);
-        this.paths = new CatalogPaths(this.root);
+        this.paths = new CatalogPaths(root);
         this.scenarios = new ScenarioTree(paths);
         this.stubs = new StubWorkspace(scenarios, paths, maxFileBytes);
         this.stubStructure = new StubStructure(stubs, paths);
         this.bundleReader = new ScenarioBundleReader(scenarios, stubs, paths,
                 WorkspaceEnvironment.maxScenarioMappings(environment),
                 WorkspaceEnvironment.maxScenarioMappingBytes(environment), WorkspaceEnvironment.maxScenarioBodyBytes(environment));
-        try (SecureDirectoryStream<Path> ignored = SecureFileAccess.openSecureDirectory(this.root)) {
-            this.root.getFileSystem().provider().checkAccess(this.root,
+        try (SecureDirectoryStream<Path> ignored = SecureFileAccess.openSecureDirectory(paths.root())) {
+            paths.root().getFileSystem().provider().checkAccess(paths.root(),
                     AccessMode.READ, AccessMode.WRITE, AccessMode.EXECUTE);
-            paths.requireResponseRoot();
+            requireResponseRoot();
         } catch (IOException failure) {
             throw WorkspaceException.fromIOException(failure);
         }
     }
 
-    /** Root used by readers of the persistent response files. */
     public int maxFileBytes() {
         return maxFileBytes;
     }
 
+    /** Checks the provisioned response directory for an explicitly selected split Catalog root. */
+    private void requireResponseRoot() throws IOException {
+        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(paths.root())) {
+            SecureFileAccess.requireDirectory(directory, responseRoot().getFileName());
+        } catch (NoSuchFileException failure) {
+            throw new WorkspaceException(WorkspaceErrorCode.NOT_FOUND,
+                    "The Catalog requires a pre-created __files directory", failure);
+        }
+    }
+
+    /** Root used by readers of the persistent response files. */
     public Path responseRoot() {
         return paths.responseRoot();
     }
 
     public synchronized List<ProjectAddress> listProjects() {
         List<ProjectAddress> projects = new ArrayList<>();
-        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(root)) {
+        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(paths.root())) {
             for (Path entry : directory) {
                 Path name = entry.getFileName();
                 String key = name.toString();
@@ -107,10 +109,7 @@ public final class Catalog {
     public synchronized ProjectAddress createProject(ProjectAddress project) {
         return addressedMutation(project, () -> {
             CatalogFiles.firstAbsentPath(paths.responseRoot(), paths.projectResponses(project));
-            CatalogFiles.publishDirectory(paths.project(project), staging -> {
-                Files.createDirectory(staging.resolve(SCENARIOS));
-                Files.createDirectory(staging.resolve(LIBRARY));
-            });
+            CatalogFiles.publishDirectory(paths.project(project), ProjectLayout::initialize);
             return project;
         });
     }
@@ -166,7 +165,7 @@ public final class Catalog {
         Path source = paths.project(project);
         Path target = paths.project(destination);
         boolean hasResponses = validateProject(project, source);
-        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(root)) {
+        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(paths.root())) {
             SecureFileAccess.requireAbsent(directory, target.getFileName());
         }
         Path targetResponses = paths.projectResponses(destination);
@@ -185,21 +184,7 @@ public final class Catalog {
     }
 
     private boolean validateProject(ProjectAddress project, Path source) throws IOException {
-        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(root)) {
-            requireProject(directory, source.getFileName());
-            try (SecureDirectoryStream<Path> projectDirectory =
-                         directory.newDirectoryStream(source.getFileName(), LinkOption.NOFOLLOW_LINKS)) {
-                for (Path entry : projectDirectory) {
-                    String name = entry.getFileName().toString();
-                    if (!name.equals(SCENARIOS) && !name.equals(LIBRARY)) {
-                        throw new WorkspaceException(WorkspaceErrorCode.FORBIDDEN_PATH,
-                                "Unowned entry in project directory: " + source.resolve(entry.getFileName()));
-                    }
-                }
-            }
-        } catch (DirectoryIteratorException failure) {
-            throw failure.getCause();
-        }
+        ProjectLayout.validateProjectRoot(paths.root(), source);
         CatalogFiles.validateOwnedDirectory(paths.library(project));
         return scenarios.validateProject(project, stubs);
     }
@@ -401,33 +386,9 @@ public final class Catalog {
         });
     }
 
-    static Path normalizeRoot(Path root) {
-        if (root == null || !root.isAbsolute()) {
-            throw new IllegalArgumentException("The Catalog root must be an absolute path");
-        }
-        for (Path component : root) {
-            if (component.toString().equals("..")) {
-                throw new IllegalArgumentException("The Catalog root cannot contain parent path components");
-            }
-        }
-        return root.normalize();
-    }
-
-    static Path projectPath(Path root, ProjectAddress project) {
-        return WorkspacePaths.targetPath(root, Objects.requireNonNull(project, "project").getKey(), false);
-    }
-
-    static void requireProject(SecureDirectoryStream<Path> directory, Path name) throws IOException {
-        SecureFileAccess.requireDirectory(directory, name);
-        try (SecureDirectoryStream<Path> project = directory.newDirectoryStream(name, LinkOption.NOFOLLOW_LINKS)) {
-            SecureFileAccess.requireDirectory(project, name.getFileSystem().getPath(SCENARIOS));
-            SecureFileAccess.requireDirectory(project, name.getFileSystem().getPath(LIBRARY));
-        }
-    }
-
     private static boolean isProject(SecureDirectoryStream<Path> directory, Path name) throws IOException {
         try {
-            requireProject(directory, name);
+            ProjectLayout.requireProject(directory, name);
             return true;
         } catch (NoSuchFileException missing) {
             return false;

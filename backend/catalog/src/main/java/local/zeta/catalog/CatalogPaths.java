@@ -4,15 +4,10 @@ import local.zeta.catalog.address.ProjectAddress;
 import local.zeta.catalog.address.ScenarioAddress;
 import local.zeta.catalog.address.ScenarioGroupAddress;
 import local.zeta.catalog.address.StubAddress;
-import local.zeta.workspace.SecureFileAccess;
-import local.zeta.workspace.WorkspaceErrorCode;
-import local.zeta.workspace.WorkspaceException;
 import local.zeta.workspace.WorkspacePaths;
 
-import java.io.IOException;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.nio.file.SecureDirectoryStream;
+import java.util.Objects;
 
 import static local.zeta.naming.CatalogNames.BODY_FILES;
 import static local.zeta.naming.CatalogNames.BODY_SUFFIX;
@@ -26,11 +21,31 @@ final class CatalogPaths {
     private final Path root;
 
     CatalogPaths(Path root) {
-        this.root = Catalog.normalizeRoot(root);
+        this.root = normalizeRoot(root);
+    }
+
+    private static Path normalizeRoot(Path root) {
+        if (root == null || !root.isAbsolute()) {
+            throw new IllegalArgumentException("The Catalog root must be an absolute path");
+        }
+        for (Path component : root) {
+            if (component.toString().equals("..")) {
+                throw new IllegalArgumentException("The Catalog root cannot contain parent path components");
+            }
+        }
+        return root.normalize();
+    }
+
+    private static Path projectPath(Path root, ProjectAddress project) {
+        return WorkspacePaths.targetPath(root, Objects.requireNonNull(project, "project").getKey(), false);
+    }
+
+    Path root() {
+        return root;
     }
 
     Path project(ProjectAddress project) {
-        return Catalog.projectPath(root, project);
+        return projectPath(root, project);
     }
 
     Path library(ProjectAddress project) {
@@ -55,7 +70,7 @@ final class CatalogPaths {
     }
 
     Path projectResponses(ProjectAddress project) {
-        return Catalog.projectPath(responseRoot(), project);
+        return projectPath(responseRoot(), project);
     }
 
     Path responseBranch(ScenarioGroupAddress location) {
@@ -72,16 +87,6 @@ final class CatalogPaths {
 
     String wireMockKey(StubAddress stub) {
         return WorkspacePaths.slashPath(responseRoot().relativize(responseFile(stub)));
-    }
-
-    /** Checks the provisioned response directory for an explicitly selected split Catalog root. */
-    void requireResponseRoot() throws IOException {
-        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(root)) {
-            SecureFileAccess.requireDirectory(directory, responseRoot().getFileName());
-        } catch (NoSuchFileException failure) {
-            throw new WorkspaceException(WorkspaceErrorCode.NOT_FOUND,
-                    "The Catalog requires a pre-created __files directory", failure);
-        }
     }
 
     Path scenario(ScenarioAddress scenario) {
