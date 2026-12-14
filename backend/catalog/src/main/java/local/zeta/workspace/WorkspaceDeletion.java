@@ -12,16 +12,6 @@ import java.nio.file.attribute.BasicFileAttributes;
 public final class WorkspaceDeletion {
     private WorkspaceDeletion() {}
 
-    public static Path targetForDeletion(WorkspaceArea area, String relativePath) {
-        Path target = WorkspacePaths.targetPath(area.getRoot(), relativePath, false);
-        for (String part : relativePath.split("/", -1)) {
-            if (part.isBlank() || part.equals(".") || part.equals("..")) {
-                throw new WorkspaceException(WorkspaceErrorCode.INVALID_PATH, "A non-empty object name is required in every path component");
-            }
-        }
-        return target;
-    }
-
     public static void validateTree(Path target) throws IOException {
         // Complete validation before any entry is removed.
         walkTree(target, false);

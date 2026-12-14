@@ -1,6 +1,5 @@
 package local.zeta.workspace;
 
-import java.io.IOException;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -8,12 +7,6 @@ import java.util.List;
 
 public final class WorkspacePaths {
     private WorkspacePaths() {}
-
-    public static Path resolve(Path root, String relativePath, boolean allowRoot) throws IOException {
-        Path target = targetPath(root, relativePath, allowRoot);
-        SecureFileAccess.checkedAttributes(target);
-        return target;
-    }
 
     public static Path targetPath(Path root, String relativePath, boolean allowRoot) {
         String value = relativePath == null ? "" : relativePath;
