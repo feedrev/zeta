@@ -24,19 +24,7 @@ public final class ZetaJournal {
     private volatile JournalAttributionSnapshot journalSnapshot = new JournalAttributionSnapshot(0, Map.of());
 
     // Called only under the coordinator's monitor; callbacks read the volatile snapshot without it.
-    void publishWithSources(ScenarioState state) {
-        Map<UUID, StubAddress> catalogSources = new LinkedHashMap<>();
-        if (state.activeCatalogScenario() != null && !state.requiresRuntimeCleanup()) {
-            state.installedCatalogMappings().forEach((address, id) -> catalogSources.put(id, address));
-        }
-        publishSnapshot(catalogSources);
-    }
-
-    void publishWithoutSources() {
-        publishSnapshot(Map.of());
-    }
-
-    private void publishSnapshot(Map<UUID, StubAddress> catalogSources) {
+    void publishSources(Map<UUID, StubAddress> catalogSources) {
         journalSnapshot = new JournalAttributionSnapshot(journalSnapshot.revision + 1, catalogSources);
     }
 

@@ -12,27 +12,27 @@ import local.zeta.api.common.CatalogRequests;
 import local.zeta.api.common.CatalogResponses;
 import local.zeta.api.common.InvalidRequestException;
 import local.zeta.runtime.ScenarioException;
-import local.zeta.wiremock.ZetaExtension;
+import local.zeta.runtime.ZetaService;
 import local.zeta.workspace.WorkspaceException;
 
 import java.util.Map;
 import java.util.function.Function;
 
 public final class CatalogRuntimeRoutes {
-    private final ZetaExtension extension;
+    private final ZetaService service;
 
-    public CatalogRuntimeRoutes(ZetaExtension extension) {
-        this.extension = extension;
+    public CatalogRuntimeRoutes(ZetaService service) {
+        this.service = service;
     }
 
     public void register(Router router) {
         router.add(RequestMethod.GET, "/zeta/api/runtime", CatalogReadRoutes.get(this::state)::execute);
         router.add(RequestMethod.POST, "/zeta/api/runtime/activate", command(request ->
-                extension.activateCatalogScenario(
+                service.activateCatalogScenario(
                         CatalogAddresses.scenario(CatalogRequests.json(request, "project", "scenario"))))::execute);
         router.add(RequestMethod.POST, "/zeta/api/runtime/stop", command(request -> {
             CatalogRequestBody.requireEmpty(request);
-            return extension.stopScenario();
+            return service.stop();
         })::execute);
     }
 
@@ -42,7 +42,7 @@ public final class CatalogRuntimeRoutes {
         if (!"true".equals(flag) && !"false".equals(flag)) {
             throw new InvalidRequestException("includeMappings must be true or false");
         }
-        return CatalogResponses.runtimeState(extension.scenarioState(), "true".equals(flag));
+        return CatalogResponses.runtimeState(service.state(), "true".equals(flag));
     }
 
     private static AdminTask command(Function<Request, Map<String, Object>> operation) {

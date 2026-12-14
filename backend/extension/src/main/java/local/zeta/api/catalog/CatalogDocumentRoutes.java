@@ -4,24 +4,23 @@ import com.github.tomakehurst.wiremock.admin.Router;
 import com.github.tomakehurst.wiremock.http.RequestMethod;
 import local.zeta.api.common.CatalogAddresses;
 import local.zeta.api.common.CatalogRequestBody;
-import local.zeta.catalog.Catalog;
-import local.zeta.wiremock.ZetaExtension;
+import local.zeta.runtime.ZetaService;
 
 public final class CatalogDocumentRoutes {
-    private final Catalog catalog;
-    private final ZetaExtension extension;
+    private final ZetaService service;
+    private final int maxFileBytes;
 
-    public CatalogDocumentRoutes(Catalog catalog, ZetaExtension extension) {
-        this.catalog = catalog;
-        this.extension = extension;
+    public CatalogDocumentRoutes(ZetaService service, int maxFileBytes) {
+        this.service = service;
+        this.maxFileBytes = maxFileBytes;
     }
 
     public void register(Router router) {
         router.add(RequestMethod.PUT, "/zeta/api/stubs/mapping", CatalogFileRoutes.operation(200, request ->
-                extension.saveCatalogMapping(CatalogAddresses.stubQuery(request),
-                        CatalogRequestBody.mapping(request, catalog)))::execute);
+                service.saveCatalogMapping(CatalogAddresses.stubQuery(request),
+                        CatalogRequestBody.mapping(request, maxFileBytes)))::execute);
         router.add(RequestMethod.PUT, "/zeta/api/stubs/body", CatalogFileRoutes.operation(200, request ->
-                extension.saveCatalogBody(CatalogAddresses.stubQuery(request),
-                        CatalogRequestBody.binary(request, catalog)))::execute);
+                service.saveCatalogBody(CatalogAddresses.stubQuery(request),
+                        CatalogRequestBody.binary(request, maxFileBytes)))::execute);
     }
 }

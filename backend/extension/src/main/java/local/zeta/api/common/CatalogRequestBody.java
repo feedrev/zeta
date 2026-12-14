@@ -1,7 +1,6 @@
 package local.zeta.api.common;
 
 import com.github.tomakehurst.wiremock.http.Request;
-import local.zeta.catalog.Catalog;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -20,12 +19,12 @@ public final class CatalogRequestBody {
         return utf8(read(request, "application/json", true, MAX_COMMAND_BYTES), "JSON body must be valid UTF-8");
     }
 
-    public static String mapping(Request request, Catalog catalog) {
-        return utf8(read(request, "text/plain", true, catalog.maxFileBytes()), "Mapping must be valid UTF-8");
+    public static String mapping(Request request, int maxFileBytes) {
+        return utf8(read(request, "text/plain", true, maxFileBytes), "Mapping must be valid UTF-8");
     }
 
-    public static byte[] binary(Request request, Catalog catalog) {
-        return read(request, "application/octet-stream", false, catalog.maxFileBytes());
+    public static byte[] binary(Request request, int maxFileBytes) {
+        return read(request, "application/octet-stream", false, maxFileBytes);
     }
 
     public static void requireEmpty(Request request) {

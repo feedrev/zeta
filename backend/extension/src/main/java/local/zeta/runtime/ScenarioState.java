@@ -36,8 +36,12 @@ final class ScenarioState {
         return activeCatalogScenario;
     }
 
-    Map<StubAddress, UUID> installedCatalogMappings() {
-        return installedCatalogMappings;
+    Map<UUID, StubAddress> sourcesForJournal() {
+        if (!hasActiveScenario() || requiresRuntimeCleanup()) return Map.of();
+
+        Map<UUID, StubAddress> sources = new LinkedHashMap<>();
+        installedCatalogMappings.forEach((address, id) -> sources.put(id, address));
+        return sources;
     }
 
     UUID findInstalledCatalogId(StubAddress address) {

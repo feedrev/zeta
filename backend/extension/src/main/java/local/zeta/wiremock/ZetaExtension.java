@@ -6,10 +6,8 @@ import local.zeta.api.catalog.CatalogReadRoutes;
 import local.zeta.api.catalog.CatalogRuntimeRoutes;
 import local.zeta.api.catalog.CatalogStructureRoutes;
 import local.zeta.catalog.Catalog;
-import local.zeta.catalog.address.ScenarioAddress;
 import local.zeta.catalog.address.StubAddress;
 import local.zeta.ui.ZetaUiRoutes;
-import local.zeta.runtime.CatalogStructure;
 import local.zeta.runtime.JournalMatch;
 import local.zeta.runtime.ZetaJournal;
 import local.zeta.runtime.ZetaService;
@@ -39,30 +37,6 @@ public final class ZetaExtension implements AdminApiExtension, ServeEventListene
         this.admin = admin;
         this.journal = new ZetaJournal();
         this.service = new ZetaService(catalog, new WireMockMappingAdapter(admin), journal);
-    }
-
-    public CatalogStructure catalogStructure() {
-        return service.catalogStructure();
-    }
-
-    public Map<String, Object> activateCatalogScenario(ScenarioAddress scenario) {
-        return service.activateCatalogScenario(scenario);
-    }
-
-    public Map<String, Object> saveCatalogMapping(StubAddress address, String content) {
-        return service.saveCatalogMapping(address, content);
-    }
-
-    public Map<String, Object> saveCatalogBody(StubAddress address, byte[] bytes) {
-        return service.saveCatalogBody(address, bytes);
-    }
-
-    public Map<String, Object> stopScenario() {
-        return service.stop();
-    }
-
-    public Map<String, Object> scenarioState() {
-        return service.state();
     }
 
     /** Each summary includes the historical StubAddress in source when it could be established. */
@@ -110,9 +84,9 @@ public final class ZetaExtension implements AdminApiExtension, ServeEventListene
         // WireMock 3.13.2 looks up the URL template by AdminTask class.
         // Keep a separate ::execute reference at each Catalog router.add call.
         new CatalogReadRoutes(catalog).register(router);
-        new CatalogStructureRoutes(catalogStructure()).register(router);
-        new CatalogDocumentRoutes(catalog, this).register(router);
-        new CatalogRuntimeRoutes(this).register(router);
+        new CatalogStructureRoutes(service.catalogStructure()).register(router);
+        new CatalogDocumentRoutes(service, catalog.maxFileBytes()).register(router);
+        new CatalogRuntimeRoutes(service).register(router);
         new CatalogJournalRoutes(this).register(router);
         uiRoutes.register(router);
     }

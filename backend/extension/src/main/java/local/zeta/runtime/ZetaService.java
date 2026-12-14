@@ -84,7 +84,7 @@ public final class ZetaService {
             }
             scenarioState.markCatalogScenarioActive(candidate.getScenario(), installed);
             scenarioState.markRuntimeClean();
-            journal.publishWithSources(scenarioState);
+            journal.publishSources(scenarioState.sourcesForJournal());
             return scenarioState.catalogSnapshot();
         } catch (RuntimeException error) {
             throw afterFailure(ScenarioErrorCode.ACTIVATION_FAILED, APPLY, fileResult, error);
@@ -218,9 +218,9 @@ public final class ZetaService {
             result.put("saved", true);
             if (active) {
                 try {
-                    journal.publishWithoutSources();
+                    journal.publishSources(Map.of());
                     adapter.edit(prepared);
-                    journal.publishWithSources(scenarioState);
+                    journal.publishSources(scenarioState.sourcesForJournal());
                 } catch (RuntimeException error) {
                     ScenarioException failure = afterFailure(ScenarioErrorCode.MAPPING_APPLY_FAILED, APPLY,
                             result, error);
@@ -326,7 +326,7 @@ public final class ZetaService {
      */
     private void clear() {
         scenarioState.clearActiveScenario();
-        journal.publishWithoutSources();
+        journal.publishSources(Map.of());
         scenarioState.requireRuntimeCleanup();
         adapter.resetMappings();
         scenarioState.markRuntimeClean();
