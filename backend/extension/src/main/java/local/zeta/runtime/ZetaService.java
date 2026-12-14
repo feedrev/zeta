@@ -3,6 +3,7 @@ package local.zeta.runtime;
 import com.github.tomakehurst.wiremock.stubbing.StubMapping;
 import local.zeta.catalog.Catalog;
 import local.zeta.catalog.CatalogMutationException;
+import local.zeta.catalog.CatalogMutationException.Outcome;
 import local.zeta.catalog.MappingSavePreview;
 import local.zeta.catalog.address.ScenarioAddress;
 import local.zeta.catalog.address.StubAddress;
@@ -77,12 +78,7 @@ public final class ZetaService {
 
         try {
             scenarioState.requireRuntimeCleanup();
-            Map<StubAddress, UUID> installed = new LinkedHashMap<>();
-            for (Map.Entry<StubAddress, PreparedMapping> entry : candidate.getMappings().entrySet()) {
-                PreparedMapping rule = entry.getValue();
-                adapter.add(rule);
-                installed.put(entry.getKey(), rule.getId());
-            }
+            Map<StubAddress, UUID> installed = installMappings(candidate);
             scenarioState.markCatalogScenarioActive(candidate.getScenario(), installed);
             scenarioState.markRuntimeClean();
             journal.publishSources(scenarioState.sourcesForJournal());
@@ -92,17 +88,31 @@ public final class ZetaService {
         }
     }
 
+    private Map<StubAddress, UUID> installMappings(PreparedScenario candidate) {
+        Map<StubAddress, UUID> installed = new LinkedHashMap<>();
+        for (Map.Entry<StubAddress, PreparedMapping> entry : candidate.getMappings().entrySet()) {
+            PreparedMapping rule = entry.getValue();
+            adapter.add(rule);
+            installed.put(entry.getKey(), rule.getId());
+        }
+        return installed;
+    }
+
     public CatalogStructure catalogStructure() {
         return new CatalogStructure(catalog, this);
     }
 
-    synchronized Map<String, Object> changeCatalogStructure(Predicate<ScenarioAddress> affected, Runnable validation,
-                                                            Supplier<?> mutation) {
+    synchronized Map<String, Object> changeCatalogStructure(StructurePolicy policy, Predicate<ScenarioAddress> affected,
+                                                            Runnable validation, Supplier<?> mutation) {
         synchronized (catalog) {
+            Objects.requireNonNull(policy, "policy");
+            if ((policy == StructurePolicy.STOP_BEFORE) != (validation != null)) {
+                throw new IllegalArgumentException("Only STOP_BEFORE requires and accepts validation");
+            }
             ScenarioAddress active = scenarioState.activeCatalogScenario();
             boolean affectsActive = active != null && affected.test(active);
-            boolean stopRequired = affectsActive && validation != null;
-            boolean reactivateOnChange = affectsActive && validation == null;
+            boolean stopRequired = affectsActive && policy == StructurePolicy.STOP_BEFORE;
+            boolean reactivateOnChange = affectsActive && policy == StructurePolicy.REACTIVATE_AFTER;
             Map<String, Object> result = new LinkedHashMap<>(Map.of(
                     "changed", false, "stopRequired", stopRequired, "stopped", false,
                     "reactivationRequired", false, "reactivated", false));
@@ -118,30 +128,30 @@ public final class ZetaService {
                 result.put("stopped", true);
             }
 
-            RuntimeException fileFailure = applyStructureMutation(result, mutation);
-            Boolean changed = (Boolean) result.get("changed");
+            StructureMutationResult file = applyStructureMutation(result, mutation);
 
-            if (reactivateOnChange && changed == null) {
+            if (reactivateOnChange && file.outcome == Outcome.UNKNOWN) {
                 result.put("stopRequired", true);
                 stop(result);
                 result.put("stopped", true);
-            } else if (reactivateOnChange && Boolean.TRUE.equals(changed)) {
+            } else if (reactivateOnChange && file.outcome == Outcome.APPLIED) {
                 result.put("reactivationRequired", true);
                 replaceCatalogScenario(active, result, true);
                 result.put("reactivated", true);
             }
 
-            if (fileFailure != null) throw structureFailure(FILE, result, fileFailure);
+            if (file.failure != null) throw structureFailure(FILE, result, file.failure);
             return finishConfirmed(result);
         }
     }
 
     // Defer reporting a failed mutation until the coordinator has handled an unknown outcome.
-    private static RuntimeException applyStructureMutation(Map<String, Object> result, Supplier<?> mutation) {
+    private static StructureMutationResult applyStructureMutation(Map<String, Object> result, Supplier<?> mutation) {
         try {
             result.put("address", mutation.get());
         } catch (RuntimeException error) {
-            switch (CatalogMutationException.outcomeOf(error)) {
+            Outcome outcome = CatalogMutationException.outcomeOf(error);
+            switch (outcome) {
                 case UNCHANGED:
                     result.put("changed", false);
                     break;
@@ -154,13 +164,13 @@ public final class ZetaService {
                     result.put("fileWarning", error);
                     Object address = ((CatalogMutationException) error).getAppliedAddress();
                     if (address != null) result.put("address", address);
-                    return null;
+                    return new StructureMutationResult(outcome, null);
             }
             result.put("fileError", error);
-            return error;
+            return new StructureMutationResult(outcome, error);
         }
         result.put("changed", true);
-        return null;
+        return new StructureMutationResult(Outcome.APPLIED, null);
     }
 
     private ScenarioException structureFailure(ScenarioFailurePhase phase, Map<String, Object> result,

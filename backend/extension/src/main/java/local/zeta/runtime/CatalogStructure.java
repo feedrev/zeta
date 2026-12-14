@@ -112,16 +112,16 @@ public final class CatalogStructure {
     }
 
     private Map<String, Object> change(Supplier<?> mutation) {
-        return service.changeCatalogStructure(active -> false, null, mutation);
+        return service.changeCatalogStructure(StructurePolicy.KEEP_ACTIVE, active -> false, null, mutation);
     }
 
     private Map<String, Object> stopBefore(Predicate<ScenarioAddress> affected, Runnable validation,
                                            Supplier<?> mutation) {
-        return service.changeCatalogStructure(affected, validation, mutation);
+        return service.changeCatalogStructure(StructurePolicy.STOP_BEFORE, affected, validation, mutation);
     }
 
     private Map<String, Object> reactivateAfter(Predicate<ScenarioAddress> affected, Supplier<?> mutation) {
-        return service.changeCatalogStructure(affected, null, mutation);
+        return service.changeCatalogStructure(StructurePolicy.REACTIVATE_AFTER, affected, null, mutation);
     }
 
     private static boolean contains(ScenarioGroupAddress group, ScenarioAddress scenario) {
