@@ -75,10 +75,10 @@ final class StubTreeInventory {
     }
 
     private String fileStem(SecureDirectoryStream<Path> directory, Path file, String suffix) throws IOException {
-        BasicFileAttributes attributes = SecureFileAccess.readAttributes(directory, file);
-        if (!attributes.isRegularFile()) throw damagedStub("Expected a regular file in a flat scenario", null);
         String name = file.toString();
         if (ignoreTemporary && name.startsWith(CatalogFiles.TEMPORARY_PREFIX)) return null;
+        BasicFileAttributes attributes = SecureFileAccess.readAttributes(directory, file);
+        if (!attributes.isRegularFile()) throw damagedStub("Expected a regular file in a flat scenario", null);
         if (!name.endsWith(suffix)) throw damagedStub("Unexpected file in a scenario", null);
         String stem = name.substring(0, name.length() - suffix.length());
         if (!ProjectAddress.isValidKey(stem)) throw damagedStub("Invalid stub name in a scenario", null);
