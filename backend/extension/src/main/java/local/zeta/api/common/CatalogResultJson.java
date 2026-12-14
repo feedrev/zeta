@@ -7,7 +7,6 @@ import local.zeta.catalog.ProjectAddress;
 import local.zeta.catalog.ScenarioAddress;
 import local.zeta.catalog.ScenarioGroupAddress;
 import local.zeta.catalog.StubAddress;
-import local.zeta.catalog.StubGroupAddress;
 
 import java.util.Map;
 import java.util.UUID;
@@ -63,7 +62,6 @@ final class CatalogResultJson {
         else if (address instanceof ScenarioAddress) response.set("address", CatalogAddresses.json((ScenarioAddress) address));
         else if (address instanceof ScenarioGroupAddress) response.set("address", CatalogAddresses.json((ScenarioGroupAddress) address));
         else if (address instanceof StubAddress) response.set("address", CatalogAddresses.json((StubAddress) address));
-        else if (address instanceof StubGroupAddress) response.set("address", CatalogAddresses.json((StubGroupAddress) address));
         else throw new IllegalArgumentException("Unexpected Catalog result address type");
     }
 

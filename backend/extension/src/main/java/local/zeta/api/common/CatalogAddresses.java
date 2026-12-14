@@ -7,7 +7,6 @@ import local.zeta.catalog.ProjectAddress;
 import local.zeta.catalog.ScenarioAddress;
 import local.zeta.catalog.ScenarioGroupAddress;
 import local.zeta.catalog.StubAddress;
-import local.zeta.catalog.StubGroupAddress;
 
 import static local.zeta.api.common.CatalogRequests.onlyFields;
 import static local.zeta.api.common.CatalogRequests.text;
@@ -40,19 +39,9 @@ public final class CatalogAddresses {
         return new StubAddress(readScenario(fields), text(fields, "stub"));
     }
 
-    public static StubGroupAddress stubGroup(ObjectNode fields) {
-        onlyFields(fields, "project", "scenario", "stubGroup");
-        return new StubGroupAddress(readScenario(fields), text(fields, "stubGroup"));
-    }
-
     public static ScenarioGroupAddress scenarioTreeGroup(Request request) {
         ObjectNode fields = CatalogRequests.query(request, "project", "scenarioGroup");
         return fields.has("scenarioGroup") ? scenarioGroup(fields) : ScenarioGroupAddress.root(readProject(fields));
-    }
-
-    public static StubGroupAddress stubTreeGroup(Request request) {
-        ObjectNode fields = CatalogRequests.query(request, "project", "scenario", "stubGroup");
-        return fields.has("stubGroup") ? stubGroup(fields) : StubGroupAddress.root(readScenario(fields));
     }
 
     private static ProjectAddress readProject(ObjectNode fields) {
@@ -76,10 +65,6 @@ public final class CatalogAddresses {
     }
 
     public static ObjectNode json(StubAddress address) {
-        return json(address.getScenario()).put("stub", address.getPath());
-    }
-
-    public static ObjectNode json(StubGroupAddress address) {
-        return json(address.getScenario()).put("stubGroup", address.getPath());
+        return json(address.getScenario()).put("stub", address.getName());
     }
 }

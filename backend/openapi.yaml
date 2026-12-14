@@ -4,7 +4,7 @@ info:
   title: Zeta HTTP API
   version: 0.1.0
   description: |
-    В техническом окружении Catalog доступны 5 операций чтения, 23 структурные операции,
+    В техническом окружении Catalog доступны 5 операций чтения, 18 структурных операций,
     2 операции сохранения документов, 3 операции управления Runtime и 3 операции журнала.
     PUT принимает адрес в query и исходное содержимое документа в теле.
     Заголовок Content-Encoding можно опустить или указать identity.
@@ -13,10 +13,10 @@ info:
     без тела. POST и PATCH не принимают query. POST /runtime/stop требует пустое тело.
     Остальные POST и PATCH принимают один объект application/json в UTF-8 до 65536 байт.
     Повторные и неизвестные параметры и поля запрещены.
-    Значения query кодируются в UTF-8 один раз. В адресе родителя пустая строка группы
-    задаёт корень. Перемещение и копирование выполняются в пределах проекта.
+    Значения query кодируются в UTF-8 один раз. Пустое значение scenarioGroup
+    обозначает корень дерева сценариев. Родитель заглушки — сценарий. Перемещение и копирование выполняются в пределах проекта.
     При ошибке проверяйте state, а для файловых операций также changed или saved.
-    При неизвестном результате перечитайте дерево или документ перед повтором.
+    При неизвестном результате перечитайте дерево, список или документ перед повтором.
     Если после публикации возникло только предупреждение, сервер возвращает обычный 2xx.
     Все ответы этих операций содержат Cache-Control: no-store.
 
@@ -90,7 +90,7 @@ servers:
 security: []
 tags:
   - name: Catalog
-    description: Проекты, деревья, структурные операции, документы и Runtime в техническом окружении Catalog.
+    description: Проекты, дерево сценариев, списки заглушек, структурные операции, документы и Runtime в техническом окружении Catalog.
   - name: Scenarios
     description: Список/состояние, activation и stop. Общий native reset может затронуть mappings других
       native clients.
@@ -237,45 +237,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CatalogScenarioTree'
-        '400':
-          $ref: '#/components/responses/Catalog400'
-        '403':
-          $ref: '#/components/responses/Catalog403'
-        '404':
-          $ref: '#/components/responses/Catalog404'
-        '409':
-          $ref: '#/components/responses/Catalog409'
-        '422':
-          $ref: '#/components/responses/Catalog422'
-        '500':
-          $ref: '#/components/responses/Catalog500'
-  /stubs/tree:
-    servers:
-      - url: http://127.0.0.1:18083/__admin/zeta/api
-        description: Catalog dev
-      - url: http://127.0.0.1:18084/__admin/zeta/api
-        description: Catalog demo
-    get:
-      operationId: getStubTree
-      tags: [Catalog]
-      summary: Дерево групп и заглушек сценария
-      parameters:
-        - $ref: '#/components/parameters/RequestOrigin'
-        - $ref: '#/components/parameters/FetchSite'
-        - $ref: '#/components/parameters/ZetaRequest'
-        - $ref: '#/components/parameters/CatalogProject'
-        - $ref: '#/components/parameters/CatalogScenario'
-        - $ref: '#/components/parameters/CatalogStubGroup'
-      responses:
-        '200':
-          description: Дерево групп и заглушек сценария
-          headers:
-            Cache-Control:
-              $ref: '#/components/headers/CatalogNoStore'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CatalogStubTree'
         '400':
           $ref: '#/components/responses/Catalog400'
         '403':
@@ -708,6 +669,39 @@ paths:
       - $ref: '#/components/parameters/RequestOrigin'
       - $ref: '#/components/parameters/FetchSite'
       - $ref: '#/components/parameters/ZetaRequest'
+    get:
+      operationId: listStubs
+      tags: [Catalog]
+      summary: Список заглушек сценария
+      parameters:
+        - $ref: '#/components/parameters/CatalogProject'
+        - $ref: '#/components/parameters/CatalogScenario'
+      responses:
+        '200':
+          description: Список заглушек сценария
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CatalogNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogStubList'
+              example:
+                stubs:
+                  - {project: shop, scenario: retail/checkout, stub: cancel}
+                  - {project: shop, scenario: retail/checkout, stub: create}
+        '400':
+          $ref: '#/components/responses/Catalog400'
+        '403':
+          $ref: '#/components/responses/Catalog403'
+        '404':
+          $ref: '#/components/responses/Catalog404'
+        '409':
+          $ref: '#/components/responses/Catalog409'
+        '422':
+          $ref: '#/components/responses/Catalog422'
+        '500':
+          $ref: '#/components/responses/Catalog500'
     post:
       operationId: createCatalogStub
       tags: [Catalog]
@@ -717,7 +711,10 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CatalogCreateInStubGroup'
+              $ref: '#/components/schemas/CatalogCreateInScenario'
+            example:
+              parent: {project: shop, scenario: retail/checkout}
+              name: create
       responses:
         '201':
           $ref: '#/components/responses/CatalogStructureCreated'
@@ -809,6 +806,10 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CatalogTransferStub'
+            example:
+              source: {project: shop, scenario: retail/checkout, stub: create}
+              destinationParent: {project: shop, scenario: wholesale/checkout}
+              name: create
       responses:
         '200':
           $ref: '#/components/responses/CatalogStructureChanged'
@@ -848,175 +849,10 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CatalogTransferStub'
-      responses:
-        '201':
-          $ref: '#/components/responses/CatalogStructureCreated'
-        '400':
-          $ref: '#/components/responses/CatalogStructure400'
-        '403':
-          $ref: '#/components/responses/CatalogStructure403'
-        '404':
-          $ref: '#/components/responses/CatalogStructure404'
-        '409':
-          $ref: '#/components/responses/CatalogStructure409'
-        '413':
-          $ref: '#/components/responses/CatalogStructure413'
-        '415':
-          $ref: '#/components/responses/CatalogStructure415'
-        '422':
-          $ref: '#/components/responses/CatalogStructure422'
-        '500':
-          $ref: '#/components/responses/CatalogStructure500'
-  /stub-groups:
-    servers:
-      - url: http://127.0.0.1:18083/__admin/zeta/api
-        description: Catalog dev
-      - url: http://127.0.0.1:18084/__admin/zeta/api
-        description: Catalog demo
-    parameters:
-      - $ref: '#/components/parameters/RequestOrigin'
-      - $ref: '#/components/parameters/FetchSite'
-      - $ref: '#/components/parameters/ZetaRequest'
-    post:
-      operationId: createCatalogStubGroup
-      tags: [Catalog]
-      summary: Создать группу заглушек
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CatalogCreateInStubGroup'
-      responses:
-        '201':
-          $ref: '#/components/responses/CatalogStructureCreated'
-        '400':
-          $ref: '#/components/responses/CatalogStructure400'
-        '403':
-          $ref: '#/components/responses/CatalogStructure403'
-        '404':
-          $ref: '#/components/responses/CatalogStructure404'
-        '409':
-          $ref: '#/components/responses/CatalogStructure409'
-        '413':
-          $ref: '#/components/responses/CatalogStructure413'
-        '415':
-          $ref: '#/components/responses/CatalogStructure415'
-        '422':
-          $ref: '#/components/responses/CatalogStructure422'
-        '500':
-          $ref: '#/components/responses/CatalogStructure500'
-    patch:
-      operationId: renameCatalogStubGroup
-      tags: [Catalog]
-      summary: Переименовать группу заглушек
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CatalogRenameStubGroup'
-      responses:
-        '200':
-          $ref: '#/components/responses/CatalogStructureChanged'
-        '400':
-          $ref: '#/components/responses/CatalogStructure400'
-        '403':
-          $ref: '#/components/responses/CatalogStructure403'
-        '404':
-          $ref: '#/components/responses/CatalogStructure404'
-        '409':
-          $ref: '#/components/responses/CatalogStructure409'
-        '413':
-          $ref: '#/components/responses/CatalogStructure413'
-        '415':
-          $ref: '#/components/responses/CatalogStructure415'
-        '422':
-          $ref: '#/components/responses/CatalogStructure422'
-        '500':
-          $ref: '#/components/responses/CatalogStructure500'
-    delete:
-      operationId: deleteCatalogStubGroup
-      tags: [Catalog]
-      summary: Удалить группу заглушек
-      parameters:
-        - $ref: '#/components/parameters/CatalogProject'
-        - $ref: '#/components/parameters/CatalogScenario'
-        - $ref: '#/components/parameters/CatalogRequiredStubGroup'
-      responses:
-        '200':
-          $ref: '#/components/responses/CatalogStructureChanged'
-        '400':
-          $ref: '#/components/responses/CatalogStructure400'
-        '403':
-          $ref: '#/components/responses/CatalogStructure403'
-        '404':
-          $ref: '#/components/responses/CatalogStructure404'
-        '409':
-          $ref: '#/components/responses/CatalogStructure409'
-        '422':
-          $ref: '#/components/responses/CatalogStructure422'
-        '500':
-          $ref: '#/components/responses/CatalogStructure500'
-  /stub-groups/move:
-    servers:
-      - url: http://127.0.0.1:18083/__admin/zeta/api
-        description: Catalog dev
-      - url: http://127.0.0.1:18084/__admin/zeta/api
-        description: Catalog demo
-    parameters:
-      - $ref: '#/components/parameters/RequestOrigin'
-      - $ref: '#/components/parameters/FetchSite'
-      - $ref: '#/components/parameters/ZetaRequest'
-    post:
-      operationId: moveCatalogStubGroup
-      tags: [Catalog]
-      summary: Переместить группу заглушек
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CatalogTransferStubGroup'
-      responses:
-        '200':
-          $ref: '#/components/responses/CatalogStructureChanged'
-        '400':
-          $ref: '#/components/responses/CatalogStructure400'
-        '403':
-          $ref: '#/components/responses/CatalogStructure403'
-        '404':
-          $ref: '#/components/responses/CatalogStructure404'
-        '409':
-          $ref: '#/components/responses/CatalogStructure409'
-        '413':
-          $ref: '#/components/responses/CatalogStructure413'
-        '415':
-          $ref: '#/components/responses/CatalogStructure415'
-        '422':
-          $ref: '#/components/responses/CatalogStructure422'
-        '500':
-          $ref: '#/components/responses/CatalogStructure500'
-  /stub-groups/copy:
-    servers:
-      - url: http://127.0.0.1:18083/__admin/zeta/api
-        description: Catalog dev
-      - url: http://127.0.0.1:18084/__admin/zeta/api
-        description: Catalog demo
-    parameters:
-      - $ref: '#/components/parameters/RequestOrigin'
-      - $ref: '#/components/parameters/FetchSite'
-      - $ref: '#/components/parameters/ZetaRequest'
-    post:
-      operationId: copyCatalogStubGroup
-      tags: [Catalog]
-      summary: Скопировать группу заглушек
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CatalogTransferStubGroup'
+            example:
+              source: {project: shop, scenario: retail/checkout, stub: create}
+              destinationParent: {project: shop, scenario: wholesale/checkout}
+              name: create
       responses:
         '201':
           $ref: '#/components/responses/CatalogStructureCreated'
@@ -3000,7 +2836,6 @@ components:
             - $ref: '#/components/schemas/CatalogScenarioAddress'
             - $ref: '#/components/schemas/CatalogScenarioGroupAddress'
             - $ref: '#/components/schemas/CatalogStubAddress'
-            - $ref: '#/components/schemas/CatalogStubGroupAddress'
             - type: 'null'
         stopRequired: {type: boolean}
         stopped: {type: boolean}
@@ -3081,14 +2916,14 @@ components:
         destinationParent:
           $ref: '#/components/schemas/CatalogScenarioGroupAddress'
         name: {type: string, minLength: 1}
-    CatalogCreateInStubGroup:
+    CatalogCreateInScenario:
       type: object
       additionalProperties: false
       required: [parent, name]
       properties:
         parent:
-          $ref: '#/components/schemas/CatalogStubGroupAddress'
-        name: {type: string, minLength: 1}
+          $ref: '#/components/schemas/CatalogScenarioAddress'
+        name: {$ref: '#/components/schemas/CatalogStubName'}
     CatalogRenameStub:
       type: object
       additionalProperties: false
@@ -3096,7 +2931,7 @@ components:
       properties:
         source:
           $ref: '#/components/schemas/CatalogStubAddress'
-        newName: {type: string, minLength: 1}
+        newName: {$ref: '#/components/schemas/CatalogStubName'}
     CatalogTransferStub:
       type: object
       additionalProperties: false
@@ -3105,26 +2940,8 @@ components:
         source:
           $ref: '#/components/schemas/CatalogStubAddress'
         destinationParent:
-          $ref: '#/components/schemas/CatalogStubGroupAddress'
-        name: {type: string, minLength: 1}
-    CatalogRenameStubGroup:
-      type: object
-      additionalProperties: false
-      required: [source, newName]
-      properties:
-        source:
-          $ref: '#/components/schemas/CatalogStubGroupAddress'
-        newName: {type: string, minLength: 1}
-    CatalogTransferStubGroup:
-      type: object
-      additionalProperties: false
-      required: [source, destinationParent, name]
-      properties:
-        source:
-          $ref: '#/components/schemas/CatalogStubGroupAddress'
-        destinationParent:
-          $ref: '#/components/schemas/CatalogStubGroupAddress'
-        name: {type: string, minLength: 1}
+          $ref: '#/components/schemas/CatalogScenarioAddress'
+        name: {$ref: '#/components/schemas/CatalogStubName'}
     CatalogProjectList:
       type: object
       additionalProperties: false
@@ -3161,15 +2978,14 @@ components:
       properties:
         project: {type: string, minLength: 1}
         scenario: {type: string, minLength: 1}
-        stub: {type: string, minLength: 1}
-    CatalogStubGroupAddress:
-      type: object
-      additionalProperties: false
-      required: [project, scenario, stubGroup]
-      properties:
-        project: {type: string, minLength: 1}
-        scenario: {type: string, minLength: 1}
-        stubGroup: {type: string}
+        stub:
+          $ref: '#/components/schemas/CatalogStubName'
+    CatalogStubName:
+      type: string
+      description: Одно имя заглушки без разделителей пути и без добавления файловых суффиксов.
+      minLength: 1
+      pattern: '^[^/\\]+$'
+      example: create
     CatalogScenarioTree:
       type: object
       additionalProperties: false
@@ -3201,37 +3017,16 @@ components:
             kind: {type: string, enum: [SCENARIO, DAMAGED_SCENARIO]}
             address:
               $ref: '#/components/schemas/CatalogScenarioAddress'
-    CatalogStubTree:
+    CatalogStubList:
       type: object
       additionalProperties: false
-      required: [root, nodes]
+      required: [stubs]
       properties:
-        root:
-          $ref: '#/components/schemas/CatalogStubGroupAddress'
-        nodes:
+        stubs:
           type: array
+          description: По возрастанию имени через String.compareTo с учётом регистра. Для пустого сценария массив пуст.
           items:
-            $ref: '#/components/schemas/CatalogStubNode'
-    CatalogStubNode:
-      oneOf:
-        - type: object
-          additionalProperties: false
-          required: [kind, address, children]
-          properties:
-            kind: {const: GROUP}
-            address:
-              $ref: '#/components/schemas/CatalogStubGroupAddress'
-            children:
-              type: array
-              items:
-                $ref: '#/components/schemas/CatalogStubNode'
-        - type: object
-          additionalProperties: false
-          required: [kind, address]
-          properties:
-            kind: {type: string, enum: [STUB]}
-            address:
-              $ref: '#/components/schemas/CatalogStubAddress'
+            $ref: '#/components/schemas/CatalogStubAddress'
     CatalogReadError:
       type: object
       required: [error]
@@ -3900,12 +3695,6 @@ components:
       required: true
       description: Полный путь группы сценариев для удаления. Корень удалять нельзя.
       schema: {type: string, minLength: 1}
-    CatalogRequiredStubGroup:
-      in: query
-      name: stubGroup
-      required: true
-      description: Полный путь группы заглушек для удаления. Корень удалять нельзя.
-      schema: {type: string, minLength: 1}
     CatalogProject:
       in: query
       name: project
@@ -3929,15 +3718,8 @@ components:
       in: query
       name: stub
       required: true
-      description: Полный путь заглушки в сценарии.
-      schema: {type: string, minLength: 1}
-    CatalogStubGroup:
-      in: query
-      name: stubGroup
-      required: false
-      description: Путь группы заглушек. Пустое значение или отсутствие параметра означает корень дерева.
-      allowEmptyValue: true
-      schema: {type: string}
+      schema:
+        $ref: '#/components/schemas/CatalogStubName'
     ReadFilePath:
       name: path
       in: query

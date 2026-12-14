@@ -15,6 +15,7 @@ import local.zeta.api.common.CatalogRequests;
 import local.zeta.api.common.CatalogResponses;
 import local.zeta.api.common.InvalidRequestException;
 import local.zeta.catalog.Catalog;
+import local.zeta.catalog.ScenarioAddress;
 import local.zeta.workspace.WorkspaceException;
 
 import java.nio.charset.StandardCharsets;
@@ -31,8 +32,7 @@ public final class CatalogReadRoutes {
         router.add(RequestMethod.GET, "/zeta/api/projects", get(this::projects)::execute);
         router.add(RequestMethod.GET, "/zeta/api/scenarios/tree", get(request ->
                 CatalogTrees.scenarios(catalog, CatalogAddresses.scenarioTreeGroup(request)))::execute);
-        router.add(RequestMethod.GET, "/zeta/api/stubs/tree", get(request ->
-                CatalogTrees.stubs(catalog, CatalogAddresses.stubTreeGroup(request)))::execute);
+        router.add(RequestMethod.GET, "/zeta/api/stubs", get(this::stubs)::execute);
         router.add(RequestMethod.GET, "/zeta/api/stubs/mapping", get(this::mapping)::execute);
         router.add(RequestMethod.GET, "/zeta/api/stubs/body", get(this::body)::execute);
     }
@@ -58,6 +58,14 @@ public final class CatalogReadRoutes {
         ObjectNode response = JsonNodeFactory.instance.objectNode();
         ArrayNode projects = response.putArray("projects");
         catalog.listProjects().forEach(project -> projects.add(CatalogAddresses.json(project)));
+        return CatalogResponses.json(response, 200);
+    }
+
+    private ResponseDefinition stubs(Request request) {
+        ScenarioAddress scenario = CatalogAddresses.scenario(CatalogRequests.query(request, "project", "scenario"));
+        ObjectNode response = JsonNodeFactory.instance.objectNode();
+        ArrayNode stubs = response.putArray("stubs");
+        catalog.listStubs(scenario).forEach(stub -> stubs.add(CatalogAddresses.json(stub)));
         return CatalogResponses.json(response, 200);
     }
 

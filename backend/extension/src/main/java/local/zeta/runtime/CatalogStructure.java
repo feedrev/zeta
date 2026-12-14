@@ -5,7 +5,6 @@ import local.zeta.catalog.ProjectAddress;
 import local.zeta.catalog.ScenarioAddress;
 import local.zeta.catalog.ScenarioGroupAddress;
 import local.zeta.catalog.StubAddress;
-import local.zeta.catalog.StubGroupAddress;
 
 import java.util.Map;
 import java.util.function.Predicate;
@@ -91,46 +90,25 @@ public final class CatalogStructure {
                 deletion(group, () -> catalog.deleteScenarioGroup(group)));
     }
 
-    public Map<String, Object> createStub(StubGroupAddress parent, String name) {
-        return reactivateAfter(parent.getScenario()::equals, () -> catalog.createStub(parent, name));
-    }
-
-    public Map<String, Object> createStubGroup(StubGroupAddress parent, String name) {
-        return reactivateAfter(parent.getScenario()::equals, () -> catalog.createStubGroup(parent, name));
+    public Map<String, Object> createStub(ScenarioAddress parent, String name) {
+        return reactivateAfter(parent::equals, () -> catalog.createStub(parent, name));
     }
 
     public Map<String, Object> renameStub(StubAddress stub, String name) {
         return reactivateAfter(stub.getScenario()::equals, () -> catalog.renameStub(stub, name));
     }
 
-    public Map<String, Object> renameStubGroup(StubGroupAddress group, String name) {
-        return reactivateAfter(group.getScenario()::equals, () -> catalog.renameStubGroup(group, name));
-    }
-
-    public Map<String, Object> moveStub(StubAddress stub, StubGroupAddress parent, String name) {
-        return reactivateAfter(active -> active.equals(stub.getScenario()) || active.equals(parent.getScenario()),
+    public Map<String, Object> moveStub(StubAddress stub, ScenarioAddress parent, String name) {
+        return reactivateAfter(active -> active.equals(stub.getScenario()) || active.equals(parent),
                 () -> catalog.moveStub(stub, parent, name));
     }
 
-    public Map<String, Object> moveStubGroup(StubGroupAddress group, StubGroupAddress parent, String name) {
-        return reactivateAfter(active -> active.equals(group.getScenario()) || active.equals(parent.getScenario()),
-                () -> catalog.moveStubGroup(group, parent, name));
-    }
-
-    public Map<String, Object> copyStub(StubAddress stub, StubGroupAddress parent, String name) {
-        return reactivateAfter(parent.getScenario()::equals, () -> catalog.copyStub(stub, parent, name));
-    }
-
-    public Map<String, Object> copyStubGroup(StubGroupAddress group, StubGroupAddress parent, String name) {
-        return reactivateAfter(parent.getScenario()::equals, () -> catalog.copyStubGroup(group, parent, name));
+    public Map<String, Object> copyStub(StubAddress stub, ScenarioAddress parent, String name) {
+        return reactivateAfter(parent::equals, () -> catalog.copyStub(stub, parent, name));
     }
 
     public Map<String, Object> deleteStub(StubAddress stub) {
         return reactivateAfter(stub.getScenario()::equals, deletion(stub, () -> catalog.deleteStub(stub)));
-    }
-
-    public Map<String, Object> deleteStubGroup(StubGroupAddress group) {
-        return reactivateAfter(group.getScenario()::equals, deletion(group, () -> catalog.deleteStubGroup(group)));
     }
 
     private Map<String, Object> change(Supplier<?> mutation) {

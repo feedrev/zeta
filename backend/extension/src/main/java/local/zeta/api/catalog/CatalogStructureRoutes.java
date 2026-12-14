@@ -18,7 +18,6 @@ import static local.zeta.api.common.CatalogAddresses.project;
 import static local.zeta.api.common.CatalogAddresses.scenario;
 import static local.zeta.api.common.CatalogAddresses.scenarioGroup;
 import static local.zeta.api.common.CatalogAddresses.stub;
-import static local.zeta.api.common.CatalogAddresses.stubGroup;
 import static local.zeta.api.common.CatalogRequests.object;
 import static local.zeta.api.common.CatalogRequests.text;
 
@@ -78,30 +77,17 @@ public final class CatalogStructureRoutes {
 
     private void registerStubs(Router router) {
         router.add(POST, "/zeta/api/stubs", json(201, body -> structure.createStub(
-                stubGroup(object(body, "parent")), text(body, "name")), CREATE_FIELDS)::execute);
+                scenario(object(body, "parent")), text(body, "name")), CREATE_FIELDS)::execute);
         router.add(PATCH, "/zeta/api/stubs", json(200, body -> structure.renameStub(
                 stub(object(body, "source")), text(body, "newName")), RENAME_FIELDS)::execute);
         router.add(POST, "/zeta/api/stubs/move", json(200, body -> structure.moveStub(
-                stub(object(body, "source")), stubGroup(object(body, "destinationParent")),
+                stub(object(body, "source")), scenario(object(body, "destinationParent")),
                 text(body, "name")), TRANSFER_FIELDS)::execute);
         router.add(POST, "/zeta/api/stubs/copy", json(201, body -> structure.copyStub(
-                stub(object(body, "source")), stubGroup(object(body, "destinationParent")),
+                stub(object(body, "source")), scenario(object(body, "destinationParent")),
                 text(body, "name")), TRANSFER_FIELDS)::execute);
         router.add(DELETE, "/zeta/api/stubs", delete(query -> structure.deleteStub(stub(query)),
                 "project", "scenario", "stub")::execute);
-
-        router.add(POST, "/zeta/api/stub-groups", json(201, body -> structure.createStubGroup(
-                stubGroup(object(body, "parent")), text(body, "name")), CREATE_FIELDS)::execute);
-        router.add(PATCH, "/zeta/api/stub-groups", json(200, body -> structure.renameStubGroup(
-                stubGroup(object(body, "source")), text(body, "newName")), RENAME_FIELDS)::execute);
-        router.add(POST, "/zeta/api/stub-groups/move", json(200, body -> structure.moveStubGroup(
-                stubGroup(object(body, "source")), stubGroup(object(body, "destinationParent")),
-                text(body, "name")), TRANSFER_FIELDS)::execute);
-        router.add(POST, "/zeta/api/stub-groups/copy", json(201, body -> structure.copyStubGroup(
-                stubGroup(object(body, "source")), stubGroup(object(body, "destinationParent")),
-                text(body, "name")), TRANSFER_FIELDS)::execute);
-        router.add(DELETE, "/zeta/api/stub-groups", delete(query -> structure.deleteStubGroup(stubGroup(query)),
-                "project", "scenario", "stubGroup")::execute);
     }
 
     private static AdminTask json(int status,

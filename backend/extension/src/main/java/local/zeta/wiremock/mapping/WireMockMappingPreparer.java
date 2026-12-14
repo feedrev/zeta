@@ -37,7 +37,7 @@ public final class WireMockMappingPreparer {
     public PreparedMapping prepareStub(StubAddress address, String content, String bodyFileName, String wireMockKey) {
         ScenarioAddress scenario = address.getScenario();
         String source = "project " + scenario.getProject().getKey()
-                + ", scenario " + scenario.getPath() + ", stub " + address.getPath();
+                + ", scenario " + scenario.getPath() + ", stub " + address.getName();
         String executableJson;
         try {
             executableJson = CatalogMapping.transfer(content, bodyFileName, wireMockKey, false);

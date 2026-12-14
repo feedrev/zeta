@@ -72,7 +72,7 @@ public final class ZetaJournal {
         if (address != null) {
             ScenarioAddress scenario = address.getScenario();
             event.appendSubEvent(CATALOG_SOURCE, Map.of(
-                    "project", scenario.getProject().getKey(), "scenario", scenario.getPath(), "stub", address.getPath()));
+                    "project", scenario.getProject().getKey(), "scenario", scenario.getPath(), "stub", address.getName()));
         }
     }
 
