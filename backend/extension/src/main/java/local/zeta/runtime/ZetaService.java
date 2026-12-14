@@ -118,29 +118,8 @@ public final class ZetaService {
                 result.put("stopped", true);
             }
 
-            RuntimeException fileIssue = null;
-            Boolean changed = true;
-            try {
-                result.put("address", mutation.get());
-            } catch (RuntimeException error) {
-                fileIssue = error;
-                switch (CatalogMutationException.outcomeOf(error)) {
-                    case UNCHANGED:
-                        changed = false;
-                        break;
-                    case APPLIED:
-                        result.put("fileWarning", error);
-                        Object address = ((CatalogMutationException) error).getAppliedAddress();
-                        if (address != null) result.put("address", address);
-                        break;
-                    case UNKNOWN:
-                        changed = null;
-                        result.put("manualRecoveryRequired", true);
-                        break;
-                }
-                if (!Boolean.TRUE.equals(changed)) result.put("fileError", error);
-            }
-            result.put("changed", changed);
+            RuntimeException fileFailure = applyStructureMutation(result, mutation);
+            Boolean changed = (Boolean) result.get("changed");
 
             if (reactivateOnChange && changed == null) {
                 result.put("stopRequired", true);
@@ -152,11 +131,36 @@ public final class ZetaService {
                 result.put("reactivated", true);
             }
 
-            if (fileIssue != null && !Boolean.TRUE.equals(changed)) {
-                throw structureFailure(FILE, result, fileIssue);
-            }
+            if (fileFailure != null) throw structureFailure(FILE, result, fileFailure);
             return finishConfirmed(result);
         }
+    }
+
+    // Defer reporting a failed mutation until the coordinator has handled an unknown outcome.
+    private static RuntimeException applyStructureMutation(Map<String, Object> result, Supplier<?> mutation) {
+        try {
+            result.put("address", mutation.get());
+        } catch (RuntimeException error) {
+            switch (CatalogMutationException.outcomeOf(error)) {
+                case UNCHANGED:
+                    result.put("changed", false);
+                    break;
+                case UNKNOWN:
+                    result.put("changed", null);
+                    result.put("manualRecoveryRequired", true);
+                    break;
+                case APPLIED:
+                    result.put("changed", true);
+                    result.put("fileWarning", error);
+                    Object address = ((CatalogMutationException) error).getAppliedAddress();
+                    if (address != null) result.put("address", address);
+                    return null;
+            }
+            result.put("fileError", error);
+            return error;
+        }
+        result.put("changed", true);
+        return null;
     }
 
     private ScenarioException structureFailure(ScenarioFailurePhase phase, Map<String, Object> result,
@@ -208,16 +212,10 @@ public final class ZetaService {
             WorkspaceWriteException publicationWarning = null;
             try {
                 catalog.saveMapping(address, content);
-            } catch (WorkspaceWriteException error) {
-                if (!error.isPublished()) {
-                    throw catalogWriteFailure(ScenarioErrorCode.MAPPING_APPLY_FAILED, result, active, error);
-                }
-                publicationWarning = error;
-                result.put("fileWarning", error);
             } catch (RuntimeException error) {
-                throw catalogWriteFailure(ScenarioErrorCode.MAPPING_APPLY_FAILED, result, active, error);
+                publicationWarning = handleWriteException(ScenarioErrorCode.MAPPING_APPLY_FAILED, result, active, error);
             }
-            result.put("saved", true);
+            markSaved(result, publicationWarning);
             if (active) {
                 try {
                     journal.publishSources(Map.of());
@@ -246,17 +244,13 @@ public final class ZetaService {
                     throw failure(ScenarioErrorCode.BODY_SAVE_FAILED, VALIDATION, error.getMessage(), result, error);
                 }
             }
+            WorkspaceWriteException publicationWarning = null;
             try {
                 catalog.saveBody(address, bytes);
-            } catch (WorkspaceWriteException error) {
-                if (!error.isPublished()) {
-                    throw catalogWriteFailure(ScenarioErrorCode.BODY_SAVE_FAILED, result, active, error);
-                }
-                result.put("fileWarning", error);
             } catch (RuntimeException error) {
-                throw catalogWriteFailure(ScenarioErrorCode.BODY_SAVE_FAILED, result, active, error);
+                publicationWarning = handleWriteException(ScenarioErrorCode.BODY_SAVE_FAILED, result, active, error);
             }
-            result.put("saved", true);
+            markSaved(result, publicationWarning);
             result.put("applied", active);
             return finishConfirmed(result);
         }
@@ -301,13 +295,23 @@ public final class ZetaService {
                 "runtimeUpdateRequired", runtimeUpdateRequired));
     }
 
-    private ScenarioException catalogWriteFailure(ScenarioErrorCode code, Map<String, Object> result,
-                                                  boolean active, RuntimeException error) {
-        if (error instanceof WorkspaceWriteException || !(error instanceof WorkspaceException)) {
-            result.put("saved", null);
-            if (active) return afterFailure(code, FILE, result, error);
+    private WorkspaceWriteException handleWriteException(ScenarioErrorCode code, Map<String, Object> result,
+                                                         boolean active, RuntimeException error) {
+        if (error instanceof WorkspaceWriteException) {
+            WorkspaceWriteException write = (WorkspaceWriteException) error;
+            if (write.isPublished()) return write;
+        } else if (error instanceof WorkspaceException) {
+            throw failure(code, FILE, error.getMessage(), result, error);
         }
-        return failure(code, FILE, error.getMessage(), result, error);
+
+        result.put("saved", null);
+        if (active) throw afterFailure(code, FILE, result, error);
+        throw failure(code, FILE, error.getMessage(), result, error);
+    }
+
+    private static void markSaved(Map<String, Object> result, WorkspaceWriteException warning) {
+        result.put("saved", true);
+        if (warning != null) result.put("fileWarning", warning);
     }
 
     private void identify(PreparedMapping prepared, UUID previous, Map<String, Object> fileResult,
