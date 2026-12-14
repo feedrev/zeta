@@ -1,4 +1,4 @@
-package local.zeta.runtime.sanitization;
+package local.zeta.journal.sanitization;
 
 import com.github.tomakehurst.wiremock.http.HttpHeader;
 import com.github.tomakehurst.wiremock.http.HttpHeaders;
@@ -16,9 +16,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static local.zeta.runtime.sanitization.JournalSanitizationRules.REDACTED;
-import static local.zeta.runtime.sanitization.JournalSanitizationRules.isSensitive;
-import static local.zeta.runtime.sanitization.JournalSanitizationRules.normalize;
+import static local.zeta.journal.sanitization.JournalSanitizationRules.REDACTED;
+import static local.zeta.journal.sanitization.JournalSanitizationRules.isSensitive;
+import static local.zeta.journal.sanitization.JournalSanitizationRules.normalize;
 
 public final class JournalDataSanitizer {
     private static final String ENCODED_REDACTED = "%5BREDACTED%5D";

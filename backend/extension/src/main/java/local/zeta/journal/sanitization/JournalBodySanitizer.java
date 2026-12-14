@@ -1,4 +1,4 @@
-package local.zeta.runtime.sanitization;
+package local.zeta.journal.sanitization;
 
 import com.github.tomakehurst.wiremock.http.HttpHeader;
 import com.github.tomakehurst.wiremock.http.HttpHeaders;

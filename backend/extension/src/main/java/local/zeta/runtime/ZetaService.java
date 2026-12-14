@@ -6,6 +6,7 @@ import local.zeta.catalog.CatalogMutationException;
 import local.zeta.catalog.MappingSavePreview;
 import local.zeta.catalog.address.ScenarioAddress;
 import local.zeta.catalog.address.StubAddress;
+import local.zeta.journal.ZetaJournal;
 import local.zeta.wiremock.mapping.MappingException;
 import local.zeta.wiremock.mapping.PreparedMapping;
 import local.zeta.wiremock.mapping.PreparedScenario;

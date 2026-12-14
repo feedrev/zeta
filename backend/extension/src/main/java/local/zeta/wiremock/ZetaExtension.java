@@ -6,13 +6,10 @@ import local.zeta.api.catalog.CatalogReadRoutes;
 import local.zeta.api.catalog.CatalogRuntimeRoutes;
 import local.zeta.api.catalog.CatalogStructureRoutes;
 import local.zeta.catalog.Catalog;
-import local.zeta.catalog.address.StubAddress;
-import local.zeta.ui.ZetaUiRoutes;
-import local.zeta.runtime.JournalMatch;
-import local.zeta.runtime.ZetaJournal;
+import local.zeta.journal.ZetaJournal;
 import local.zeta.runtime.ZetaService;
+import local.zeta.ui.ZetaUiRoutes;
 import local.zeta.wiremock.mapping.WireMockMappingAdapter;
-import local.zeta.workspace.WorkspaceException;
 import com.github.tomakehurst.wiremock.admin.Router;
 import com.github.tomakehurst.wiremock.core.Admin;
 import com.github.tomakehurst.wiremock.extension.AdminApiExtension;
@@ -20,50 +17,19 @@ import com.github.tomakehurst.wiremock.extension.ServeEventListener;
 import com.github.tomakehurst.wiremock.extension.Parameters;
 import com.github.tomakehurst.wiremock.stubbing.ServeEvent;
 
-import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 
 /** WireMock entry point and minimal component initialization. */
 public final class ZetaExtension implements AdminApiExtension, ServeEventListener {
     private final Catalog catalog;
-    private final Admin admin;
     private final ZetaService service;
     private final ZetaJournal journal;
     private final ZetaUiRoutes uiRoutes = new ZetaUiRoutes();
 
     ZetaExtension(Catalog catalog, Admin admin) {
         this.catalog = Objects.requireNonNull(catalog, "catalog");
-        this.admin = admin;
-        this.journal = new ZetaJournal();
+        this.journal = new ZetaJournal(admin, catalog);
         this.service = new ZetaService(catalog, new WireMockMappingAdapter(admin), journal);
-    }
-
-    /** Each summary includes the historical StubAddress in source when it could be established. */
-    public Map<String, Object> listJournal(JournalMatch match, int limit, int offset) {
-        return journal.listCatalog(admin, match, limit, offset);
-    }
-
-    /** Includes the historical source and whether that address is currently accessible. */
-    public Map<String, Object> journalDetail(UUID id) {
-        Map<String, Object> detail = journal.catalogDetail(admin, id);
-        StubAddress source = (StubAddress) detail.get("source");
-        detail.put("sourceAvailable", source != null && isJournalSourceAvailable(source));
-        return detail;
-    }
-
-    public boolean isJournalSourceAvailable(StubAddress source) {
-        Objects.requireNonNull(source, "source");
-        try {
-            catalog.readMapping(source);
-            return true;
-        } catch (WorkspaceException | SecurityException unavailable) {
-            return false;
-        }
-    }
-
-    public void clearJournal() {
-        service.clearCatalogJournal();
     }
 
     @Override public void beforeMatch(ServeEvent event, Parameters parameters) { journal.beforeMatch(event); }
@@ -87,7 +53,7 @@ public final class ZetaExtension implements AdminApiExtension, ServeEventListene
         new CatalogStructureRoutes(service.catalogStructure()).register(router);
         new CatalogDocumentRoutes(service, catalog.maxFileBytes()).register(router);
         new CatalogRuntimeRoutes(service).register(router);
-        new CatalogJournalRoutes(this).register(router);
+        new CatalogJournalRoutes(journal, service::clearCatalogJournal).register(router);
         uiRoutes.register(router);
     }
 }

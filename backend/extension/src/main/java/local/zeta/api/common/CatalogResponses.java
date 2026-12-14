@@ -3,7 +3,7 @@ package local.zeta.api.common;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.tomakehurst.wiremock.http.ResponseDefinition;
-import local.zeta.runtime.InvalidJournalInputException;
+import local.zeta.journal.InvalidJournalInputException;
 import local.zeta.runtime.ScenarioException;
 import local.zeta.runtime.ScenarioFailurePhase;
 import local.zeta.wiremock.mapping.MappingException;

@@ -1,4 +1,4 @@
-package local.zeta.runtime;
+package local.zeta.journal;
 
 import local.zeta.catalog.address.StubAddress;
 

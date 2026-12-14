@@ -1,4 +1,4 @@
-package local.zeta.runtime.sanitization;
+package local.zeta.journal.sanitization;
 
 import org.w3c.dom.Attr;
 import org.w3c.dom.Document;

@@ -12,19 +12,21 @@ import local.zeta.api.common.CatalogRequestBody;
 import local.zeta.api.common.CatalogRequests;
 import local.zeta.api.common.CatalogResponses;
 import local.zeta.api.common.InvalidRequestException;
-import local.zeta.runtime.InvalidJournalInputException;
-import local.zeta.runtime.JournalEntryNotFoundException;
-import local.zeta.runtime.JournalMatch;
-import local.zeta.wiremock.ZetaExtension;
+import local.zeta.journal.InvalidJournalInputException;
+import local.zeta.journal.JournalEntryNotFoundException;
+import local.zeta.journal.JournalMatch;
+import local.zeta.journal.ZetaJournal;
 
 import java.util.UUID;
 import java.util.function.BiFunction;
 
 public final class CatalogJournalRoutes {
-    private final ZetaExtension extension;
+    private final ZetaJournal journal;
+    private final Runnable clearJournal;
 
-    public CatalogJournalRoutes(ZetaExtension extension) {
-        this.extension = extension;
+    public CatalogJournalRoutes(ZetaJournal journal, Runnable clearJournal) {
+        this.journal = journal;
+        this.clearJournal = clearJournal;
     }
 
     public void register(Router router) {
@@ -56,19 +58,19 @@ public final class CatalogJournalRoutes {
         JournalMatch match = match(query.path("match").asText("all"));
         int limit = integer(query, "limit", 50);
         int offset = integer(query, "offset", 0);
-        return CatalogResponses.json(CatalogJournalJson.page(extension.listJournal(match, limit, offset)), 200);
+        return CatalogResponses.json(CatalogJournalJson.page(journal.listCatalog(match, limit, offset)), 200);
     }
 
     private ResponseDefinition detail(Request request, PathParams params) {
         CatalogRequests.query(request);
         UUID id = parseId(params.get("id"));
-        return CatalogResponses.json(CatalogJournalJson.detail(extension.journalDetail(id)), 200);
+        return CatalogResponses.json(CatalogJournalJson.detail(journal.catalogDetail(id)), 200);
     }
 
     private ResponseDefinition clear(Request request) {
         CatalogRequests.query(request);
         try {
-            extension.clearJournal();
+            clearJournal.run();
         } catch (RuntimeException failure) {
             return CatalogResponses.journalClearFailure(failure);
         }

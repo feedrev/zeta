@@ -1,9 +1,10 @@
-package local.zeta.runtime;
+package local.zeta.journal;
 
+import local.zeta.catalog.Catalog;
 import local.zeta.catalog.address.ProjectAddress;
 import local.zeta.catalog.address.ScenarioAddress;
 import local.zeta.catalog.address.StubAddress;
-import local.zeta.runtime.sanitization.JournalDataSanitizer;
+import local.zeta.journal.sanitization.JournalDataSanitizer;
 import local.zeta.workspace.WorkspaceException;
 import com.github.tomakehurst.wiremock.core.Admin;
 import com.github.tomakehurst.wiremock.http.HttpHeader;
@@ -20,11 +21,18 @@ import java.util.stream.Collectors;
 public final class ZetaJournal {
     private static final String SCENARIO = "ZETA_SCENARIO";
     private static final String CATALOG_SOURCE = "ZETA_CATALOG_SOURCE";
+    private final Admin admin;
+    private final Catalog catalog;
     private final JournalDataSanitizer sanitizer = new JournalDataSanitizer();
     private volatile JournalAttributionSnapshot journalSnapshot = new JournalAttributionSnapshot(0, Map.of());
 
+    public ZetaJournal(Admin admin, Catalog catalog) {
+        this.admin = admin;
+        this.catalog = catalog;
+    }
+
     // Called only under the coordinator's monitor; callbacks read the volatile snapshot without it.
-    void publishSources(Map<UUID, StubAddress> catalogSources) {
+    public void publishSources(Map<UUID, StubAddress> catalogSources) {
         journalSnapshot = new JournalAttributionSnapshot(journalSnapshot.revision + 1, catalogSources);
     }
 
@@ -57,16 +65,16 @@ public final class ZetaJournal {
                 .map(SubEvent::getData).findFirst().orElse(null);
     }
 
-    private static List<ServeEvent> events(Admin admin) {
+    private List<ServeEvent> events() {
         return admin.getServeEvents().getServeEvents().stream()
                 .filter(event -> attribution(event) != null).collect(Collectors.toList());
     }
 
-    public Map<String, Object> listCatalog(Admin admin, JournalMatch match, int limit, int offset) {
+    public Map<String, Object> listCatalog(JournalMatch match, int limit, int offset) {
         Objects.requireNonNull(match, "match");
         if (limit < 1 || limit > 100) throw new InvalidJournalInputException("limit must be between 1 and 100");
         if (offset < 0 || offset > 1000000) throw new InvalidJournalInputException("offset must be between 0 and 1000000");
-        List<ServeEvent> events = events(admin);
+        List<ServeEvent> events = events();
         List<ServeEvent> selected = match == JournalMatch.ALL ? events
                 : events.stream().filter(event -> match.accepts(event.getWasMatched())).collect(Collectors.toList());
         List<Map<String, Object>> page = selected.stream().skip(offset).limit(limit)
@@ -75,17 +83,28 @@ public final class ZetaJournal {
                 "total", selected.size(), "limit", limit, "offset", offset);
     }
 
-    public Map<String, Object> catalogDetail(Admin admin, UUID id) {
-        ServeEvent event = findEvent(admin, id);
+    public Map<String, Object> catalogDetail(UUID id) {
+        ServeEvent event = findEvent(id);
         Map<String, Object> detail = details(event, catalogSummary(event));
         if (event.getWasMatched() && event.getStubMapping() != null) {
             UUID mappingId = event.getStubMapping().getId();
             if (mappingId != null) detail.put("mapping", Map.of("id", mappingId.toString()));
         }
+        StubAddress source = (StubAddress) detail.get("source");
+        detail.put("sourceAvailable", source != null && isSourceAvailable(source));
         return detail;
     }
 
-    private static ServeEvent findEvent(Admin admin, UUID id) {
+    private boolean isSourceAvailable(StubAddress source) {
+        try {
+            catalog.readMapping(source);
+            return true;
+        } catch (WorkspaceException | SecurityException unavailable) {
+            return false;
+        }
+    }
+
+    private ServeEvent findEvent(UUID id) {
         var result = admin.getServedStub(id);
         if (!result.isPresent() || attribution(result.getItem()) == null)
             throw new JournalEntryNotFoundException("Request no longer exists in the journal");

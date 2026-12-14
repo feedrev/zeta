@@ -1,4 +1,4 @@
-package local.zeta.runtime;
+package local.zeta.journal;
 
 public enum JournalMatch {
     ALL, MATCHED, UNMATCHED;

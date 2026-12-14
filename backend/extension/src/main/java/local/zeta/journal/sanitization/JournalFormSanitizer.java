@@ -1,4 +1,4 @@
-package local.zeta.runtime.sanitization;
+package local.zeta.journal.sanitization;
 
 import java.io.ByteArrayOutputStream;
 import java.net.URLEncoder;
