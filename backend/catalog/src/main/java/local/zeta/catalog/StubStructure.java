@@ -45,7 +45,7 @@ final class StubStructure {
         Path sourceBody = paths.responseFile(from);
         if (!copy) validateRetirement(sourceMapping, sourceBody);
 
-        StubFileChanges changes = new StubFileChanges();
+        CatalogFileChanges changes = new CatalogFileChanges();
         try {
             Path stagedMapping = changes.prepare(mapping,
                     item -> Files.writeString(item, text, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE));
@@ -78,7 +78,7 @@ final class StubStructure {
         Path body = paths.responseFile(stub);
         validateRetirement(mapping, body);
 
-        StubFileChanges changes = new StubFileChanges();
+        CatalogFileChanges changes = new CatalogFileChanges();
         try {
             changes.retire(mapping);
             changes.retire(body);

@@ -20,8 +20,8 @@ import static local.zeta.catalog.CatalogMutationException.Outcome.UNCHANGED;
 import static local.zeta.catalog.CatalogMutationException.Outcome.UNKNOWN;
 import static local.zeta.naming.CatalogNames.TEMPORARY_PREFIX;
 
-/** Temporary files and reversible moves for one synchronized Catalog operation. */
-final class StubFileChanges {
+/** Tracks temporary files and reversible moves for one synchronized Catalog mutation. */
+final class CatalogFileChanges {
     private final List<Path> stagingDirectories = new ArrayList<>();
     private final List<Path> retiredSources = new ArrayList<>();
     private final List<Move> moves = new ArrayList<>();

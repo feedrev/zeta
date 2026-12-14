@@ -98,7 +98,7 @@ final class ScenarioTree {
         }
         if (checkOnly) return;
 
-        StubFileChanges changes = new StubFileChanges();
+        CatalogFileChanges changes = new CatalogFileChanges();
         try {
             if (copy) {
                 Path stagedMain = changes.prepare(target, item -> CatalogFiles.stageDirectoryCopy(source, item));
@@ -126,7 +126,7 @@ final class ScenarioTree {
         Path source = paths.scenarioTreePath(location);
         Path responses = paths.responseBranch(location);
 
-        StubFileChanges changes = new StubFileChanges();
+        CatalogFileChanges changes = new CatalogFileChanges();
         try {
             changes.retireDirectory(source);
             if (hasResponseBranch) changes.retireDirectory(responses);
@@ -154,7 +154,7 @@ final class ScenarioTree {
         }
     }
 
-    private static void moveResponses(StubFileChanges changes, Path source, Path target, Path firstAbsent)
+    private static void moveResponses(CatalogFileChanges changes, Path source, Path target, Path firstAbsent)
             throws IOException {
         if (firstAbsent.equals(target)) {
             changes.moveDirectory(source, target);

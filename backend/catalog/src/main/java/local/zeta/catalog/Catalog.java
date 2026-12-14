@@ -5,22 +5,17 @@ import local.zeta.catalog.address.ScenarioAddress;
 import local.zeta.catalog.address.ScenarioGroupAddress;
 import local.zeta.catalog.address.StubAddress;
 import local.zeta.catalog.storage.StoredStubReader;
-import local.zeta.naming.CatalogNames;
 import local.zeta.workspace.SecureFileAccess;
-import local.zeta.workspace.WorkspaceDeletion;
 import local.zeta.workspace.WorkspaceEnvironment;
 import local.zeta.workspace.WorkspaceErrorCode;
 import local.zeta.workspace.WorkspaceException;
 
 import java.io.IOException;
 import java.nio.file.AccessMode;
-import java.nio.file.DirectoryIteratorException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.SecureDirectoryStream;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
@@ -31,6 +26,7 @@ import static local.zeta.catalog.ScenarioTreeEntry.Kind.SCENARIO;
 public final class Catalog {
     private final CatalogPaths paths;
     private final ScenarioTree scenarios;
+    private final ProjectOperations projects;
     private final StubWorkspace stubs;
     private final StubStructure stubStructure;
     private final int maxFileBytes;
@@ -56,6 +52,7 @@ public final class Catalog {
         this.paths = new CatalogPaths(root);
         StoredStubReader reader = new StoredStubReader(maxFileBytes);
         this.scenarios = new ScenarioTree(paths, reader);
+        this.projects = new ProjectOperations(paths, scenarios);
         this.stubs = new StubWorkspace(scenarios, paths, reader, maxFileBytes);
         this.stubStructure = new StubStructure(stubs, paths);
         this.bundleReader = new ScenarioBundleReader(scenarios, reader, paths,
@@ -90,105 +87,34 @@ public final class Catalog {
     }
 
     public synchronized List<ProjectAddress> listProjects() {
-        List<ProjectAddress> projects = new ArrayList<>();
-        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(paths.root())) {
-            for (Path entry : directory) {
-                Path name = entry.getFileName();
-                String key = name.toString();
-                if (CatalogNames.isValidSegment(key) && isProject(directory, name)) {
-                    projects.add(new ProjectAddress(key));
-                }
-            }
-        } catch (DirectoryIteratorException failure) {
-            throw WorkspaceException.fromIOException(failure.getCause());
+        try {
+            return projects.list();
         } catch (IOException failure) {
             throw WorkspaceException.fromIOException(failure);
         }
-        projects.sort(Comparator.comparing(ProjectAddress::getKey));
-        return List.copyOf(projects);
     }
 
     public synchronized ProjectAddress createProject(ProjectAddress project) {
-        return addressedMutation(project, () -> {
-            CatalogFiles.firstAbsentPath(paths.responseRoot(), paths.projectResponses(project));
-            CatalogFiles.publishDirectory(paths.project(project), ProjectLayout::initialize);
-            return project;
-        });
+        return addressedMutation(project, () -> projects.create(project));
     }
 
     public synchronized ProjectAddress renameProject(ProjectAddress project, ProjectAddress destination) {
-        return addressedMutation(destination, () -> {
-            Path source = paths.project(project);
-            Path target = paths.project(destination);
-            Path responses = paths.projectResponses(project);
-            Path targetResponses = paths.projectResponses(destination);
-            boolean hasResponses = checkProjectRename(project, destination);
-
-            StubFileChanges changes = new StubFileChanges();
-            try {
-                if (hasResponses) changes.moveDirectory(responses, targetResponses);
-                changes.moveDirectory(source, target);
-            } catch (IOException | RuntimeException failure) {
-                changes.rollback(failure);
-                throw failure;
-            }
-            return destination;
-        });
+        return addressedMutation(destination, () -> projects.rename(project, destination));
     }
 
     public synchronized void deleteProject(ProjectAddress project) {
         catalogOperation(() -> {
-            Path source = paths.project(project);
-            Path responses = paths.projectResponses(project);
-            boolean hasResponses = checkProjectDeletion(project);
-
-            StubFileChanges changes = new StubFileChanges();
-            try {
-                changes.retireDirectory(source);
-                if (hasResponses) changes.retireDirectory(responses);
-            } catch (IOException | RuntimeException failure) {
-                changes.rollback(failure);
-                throw failure;
-            }
-            changes.cleanup(null, paths.responseRoot());
+            projects.delete(project);
             return null;
         });
     }
 
     public synchronized void validateProjectRename(ProjectAddress project, ProjectAddress destination) {
-        catalogOperation(() -> checkProjectRename(project, destination));
+        catalogOperation(() -> projects.checkRename(project, destination));
     }
 
     public synchronized void validateProjectDeletion(ProjectAddress project) {
-        catalogOperation(() -> checkProjectDeletion(project));
-    }
-
-    private boolean checkProjectRename(ProjectAddress project, ProjectAddress destination) throws IOException {
-        Path source = paths.project(project);
-        Path target = paths.project(destination);
-        boolean hasResponses = validateProject(project, source);
-        try (SecureDirectoryStream<Path> directory = SecureFileAccess.openSecureDirectory(paths.root())) {
-            SecureFileAccess.requireAbsent(directory, target.getFileName());
-        }
-        Path targetResponses = paths.projectResponses(destination);
-        CatalogFiles.firstAbsentPath(paths.responseRoot(), targetResponses);
-        CatalogFiles.checkMoveParents(source, target);
-        if (hasResponses) CatalogFiles.checkMoveParents(paths.projectResponses(project), targetResponses);
-        return hasResponses;
-    }
-
-    private boolean checkProjectDeletion(ProjectAddress project) throws IOException {
-        Path source = paths.project(project);
-        boolean hasResponses = validateProject(project, source);
-        WorkspaceDeletion.validateTree(source);
-        if (hasResponses) WorkspaceDeletion.validateTree(paths.projectResponses(project));
-        return hasResponses;
-    }
-
-    private boolean validateProject(ProjectAddress project, Path source) throws IOException {
-        ProjectLayout.validateProjectRoot(paths.root(), source);
-        CatalogFiles.validateOwnedDirectory(paths.library(project));
-        return scenarios.validateProject(project);
+        catalogOperation(() -> projects.checkDeletion(project));
     }
 
     public synchronized List<ScenarioTreeEntry> listScenarioTree(ScenarioGroupAddress group) {
@@ -386,21 +312,6 @@ public final class Catalog {
             stubs.saveBody(stub, bytes);
             return null;
         });
-    }
-
-    private static boolean isProject(SecureDirectoryStream<Path> directory, Path name) throws IOException {
-        try {
-            ProjectLayout.requireProject(directory, name);
-            return true;
-        } catch (NoSuchFileException missing) {
-            return false;
-        } catch (WorkspaceException failure) {
-            if (failure.getProblem() == WorkspaceErrorCode.NOT_DIRECTORY
-                    || failure.getProblem() == WorkspaceErrorCode.FORBIDDEN_PATH) {
-                return false;
-            }
-            throw failure;
-        }
     }
 
     private interface CatalogOperation<T> {
