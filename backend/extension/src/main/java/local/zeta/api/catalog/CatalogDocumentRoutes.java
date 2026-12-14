@@ -2,8 +2,9 @@ package local.zeta.api.catalog;
 
 import com.github.tomakehurst.wiremock.admin.Router;
 import com.github.tomakehurst.wiremock.http.RequestMethod;
-import local.zeta.api.common.CatalogAddresses;
-import local.zeta.api.common.CatalogRequestBody;
+import local.zeta.api.ApiRequestBody;
+import local.zeta.api.ApiTasks;
+import local.zeta.api.CatalogAddresses;
 import local.zeta.runtime.ZetaService;
 
 public final class CatalogDocumentRoutes {
@@ -16,11 +17,11 @@ public final class CatalogDocumentRoutes {
     }
 
     public void register(Router router) {
-        router.add(RequestMethod.PUT, "/zeta/api/stubs/mapping", CatalogFileRoutes.operation(200, request ->
+        router.add(RequestMethod.PUT, "/zeta/api/stubs/mapping", ApiTasks.operation(200, request ->
                 service.saveCatalogMapping(CatalogAddresses.stubQuery(request),
-                        CatalogRequestBody.mapping(request, maxFileBytes)))::execute);
-        router.add(RequestMethod.PUT, "/zeta/api/stubs/body", CatalogFileRoutes.operation(200, request ->
+                        ApiRequestBody.mapping(request, maxFileBytes)))::execute);
+        router.add(RequestMethod.PUT, "/zeta/api/stubs/body", ApiTasks.operation(200, request ->
                 service.saveCatalogBody(CatalogAddresses.stubQuery(request),
-                        CatalogRequestBody.binary(request, maxFileBytes)))::execute);
+                        ApiRequestBody.binary(request, maxFileBytes)))::execute);
     }
 }

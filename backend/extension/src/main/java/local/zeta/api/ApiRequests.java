@@ -1,4 +1,4 @@
-package local.zeta.api.common;
+package local.zeta.api;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.StreamReadFeature;
@@ -13,17 +13,17 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 
-public final class CatalogRequests {
+public final class ApiRequests {
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .disable(JsonReadFeature.values())
             .build();
 
-    private CatalogRequests() {}
+    private ApiRequests() {}
 
     public static ObjectNode json(Request request, String... allowedFields) {
-        String text = CatalogRequestBody.json(request);
+        String text = ApiRequestBody.json(request);
         JsonNode node;
         try {
             node = JSON.readTree(text.startsWith("\uFEFF") ? text.substring(1) : text);
@@ -65,7 +65,7 @@ public final class CatalogRequests {
         } catch (IllegalArgumentException failure) {
             throw new InvalidRequestException("Invalid query parameter encoding");
         }
-        return CatalogRequestBody.utf8(bytes, "Query parameters must be valid UTF-8");
+        return ApiRequestBody.utf8(bytes, "Query parameters must be valid UTF-8");
     }
 
     static void onlyFields(ObjectNode object, String... allowedFields) {

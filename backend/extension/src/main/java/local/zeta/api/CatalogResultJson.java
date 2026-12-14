@@ -1,4 +1,4 @@
-package local.zeta.api.common;
+package local.zeta.api;
 
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;

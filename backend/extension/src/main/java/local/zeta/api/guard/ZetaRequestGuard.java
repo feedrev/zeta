@@ -1,4 +1,4 @@
-package local.zeta.api.common;
+package local.zeta.api.guard;
 
 import com.github.tomakehurst.wiremock.common.Urls;
 import com.github.tomakehurst.wiremock.extension.requestfilter.AdminRequestFilterV2;
@@ -6,6 +6,8 @@ import com.github.tomakehurst.wiremock.extension.requestfilter.RequestFilterActi
 import com.github.tomakehurst.wiremock.http.Request;
 import com.github.tomakehurst.wiremock.http.RequestMethod;
 import com.github.tomakehurst.wiremock.stubbing.ServeEvent;
+import local.zeta.api.ApiResponses;
+
 import java.util.List;
 import java.util.Locale;
 

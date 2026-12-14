@@ -1,17 +1,17 @@
-package local.zeta.api.catalog;
+package local.zeta.api.journal;
 
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import local.zeta.api.common.CatalogAddresses;
+import local.zeta.api.CatalogAddresses;
 import local.zeta.catalog.address.StubAddress;
 
 import java.util.List;
 import java.util.Map;
 
 /** Selects public fields and preserves the journal's masking policy. */
-final class CatalogJournalJson {
-    private CatalogJournalJson() {}
+final class JournalJson {
+    private JournalJson() {}
 
     static ObjectNode page(Map<String, Object> page) {
         ObjectNode result = JsonNodeFactory.instance.objectNode();

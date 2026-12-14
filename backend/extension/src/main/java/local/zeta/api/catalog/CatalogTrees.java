@@ -4,8 +4,8 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.tomakehurst.wiremock.http.ResponseDefinition;
-import local.zeta.api.common.CatalogAddresses;
-import local.zeta.api.common.CatalogResponses;
+import local.zeta.api.ApiResponses;
+import local.zeta.api.CatalogAddresses;
 import local.zeta.catalog.Catalog;
 import local.zeta.catalog.address.ProjectAddress;
 import local.zeta.catalog.address.ScenarioAddress;
@@ -21,7 +21,7 @@ final class CatalogTrees {
         ObjectNode response = JsonNodeFactory.instance.objectNode();
         response.set("root", CatalogAddresses.json(root));
         scenarioNodes(response.putArray("nodes"), root.getProject(), catalog.listScenarioTree(root));
-        return CatalogResponses.json(response, 200);
+        return ApiResponses.json(response, 200);
     }
 
     private static void scenarioNodes(ArrayNode nodes, ProjectAddress project, List<ScenarioTreeEntry> entries) {

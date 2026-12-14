@@ -1,4 +1,4 @@
-package local.zeta.api.common;
+package local.zeta.api;
 
 public final class InvalidRequestException extends RuntimeException {
     private final int status;

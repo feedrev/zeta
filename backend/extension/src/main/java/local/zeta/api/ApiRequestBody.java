@@ -1,4 +1,4 @@
-package local.zeta.api.common;
+package local.zeta.api;
 
 import com.github.tomakehurst.wiremock.http.Request;
 
@@ -9,11 +9,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /** Checks the size of the body already buffered by WireMock, before decoding it. */
-public final class CatalogRequestBody {
+public final class ApiRequestBody {
     private static final int MAX_COMMAND_BYTES = 64 * 1024;
     private static final byte[] EMPTY = new byte[0];
 
-    private CatalogRequestBody() {}
+    private ApiRequestBody() {}
 
     static String json(Request request) {
         return utf8(read(request, "application/json", true, MAX_COMMAND_BYTES), "JSON body must be valid UTF-8");

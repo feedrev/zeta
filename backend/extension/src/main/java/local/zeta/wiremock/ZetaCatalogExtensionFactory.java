@@ -3,7 +3,7 @@ package local.zeta.wiremock;
 import com.github.tomakehurst.wiremock.extension.Extension;
 import com.github.tomakehurst.wiremock.extension.ExtensionFactory;
 import com.github.tomakehurst.wiremock.extension.WireMockServices;
-import local.zeta.api.common.ZetaRequestGuard;
+import local.zeta.api.guard.ZetaRequestGuard;
 import local.zeta.catalog.Catalog;
 import local.zeta.workspace.SecureFileAccess;
 

@@ -1,10 +1,10 @@
 package local.zeta.wiremock;
 
 import local.zeta.api.catalog.CatalogDocumentRoutes;
-import local.zeta.api.catalog.CatalogJournalRoutes;
 import local.zeta.api.catalog.CatalogReadRoutes;
-import local.zeta.api.catalog.CatalogRuntimeRoutes;
 import local.zeta.api.catalog.CatalogStructureRoutes;
+import local.zeta.api.journal.JournalRoutes;
+import local.zeta.api.runtime.RuntimeRoutes;
 import local.zeta.catalog.Catalog;
 import local.zeta.journal.ZetaJournal;
 import local.zeta.runtime.ZetaService;
@@ -52,8 +52,8 @@ public final class ZetaExtension implements AdminApiExtension, ServeEventListene
         new CatalogReadRoutes(catalog).register(router);
         new CatalogStructureRoutes(service.catalogStructure()).register(router);
         new CatalogDocumentRoutes(service, catalog.maxFileBytes()).register(router);
-        new CatalogRuntimeRoutes(service).register(router);
-        new CatalogJournalRoutes(journal, service::clearCatalogJournal).register(router);
+        new RuntimeRoutes(service).register(router);
+        new JournalRoutes(journal, service::clearCatalogJournal).register(router);
         uiRoutes.register(router);
     }
 }

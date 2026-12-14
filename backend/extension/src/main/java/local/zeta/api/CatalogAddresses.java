@@ -1,4 +1,4 @@
-package local.zeta.api.common;
+package local.zeta.api;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -8,8 +8,8 @@ import local.zeta.catalog.address.ScenarioAddress;
 import local.zeta.catalog.address.ScenarioGroupAddress;
 import local.zeta.catalog.address.StubAddress;
 
-import static local.zeta.api.common.CatalogRequests.onlyFields;
-import static local.zeta.api.common.CatalogRequests.text;
+import static local.zeta.api.ApiRequests.onlyFields;
+import static local.zeta.api.ApiRequests.text;
 
 /** Converts the flat HTTP address without duplicating Catalog's name and path validation. */
 public final class CatalogAddresses {
@@ -31,7 +31,7 @@ public final class CatalogAddresses {
     }
 
     public static StubAddress stubQuery(Request request) {
-        return stub(CatalogRequests.query(request, "project", "scenario", "stub"));
+        return stub(ApiRequests.query(request, "project", "scenario", "stub"));
     }
 
     public static StubAddress stub(ObjectNode fields) {
@@ -40,7 +40,7 @@ public final class CatalogAddresses {
     }
 
     public static ScenarioGroupAddress scenarioTreeGroup(Request request) {
-        ObjectNode fields = CatalogRequests.query(request, "project", "scenarioGroup");
+        ObjectNode fields = ApiRequests.query(request, "project", "scenarioGroup");
         return fields.has("scenarioGroup") ? scenarioGroup(fields) : ScenarioGroupAddress.root(readProject(fields));
     }
 

@@ -1,4 +1,4 @@
-package local.zeta.api.catalog;
+package local.zeta.api.journal;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.tomakehurst.wiremock.admin.AdminTask;
@@ -8,10 +8,10 @@ import com.github.tomakehurst.wiremock.common.url.PathParams;
 import com.github.tomakehurst.wiremock.http.Request;
 import com.github.tomakehurst.wiremock.http.RequestMethod;
 import com.github.tomakehurst.wiremock.http.ResponseDefinition;
-import local.zeta.api.common.CatalogRequestBody;
-import local.zeta.api.common.CatalogRequests;
-import local.zeta.api.common.CatalogResponses;
-import local.zeta.api.common.InvalidRequestException;
+import local.zeta.api.ApiRequestBody;
+import local.zeta.api.ApiRequests;
+import local.zeta.api.ApiResponses;
+import local.zeta.api.InvalidRequestException;
 import local.zeta.journal.InvalidJournalInputException;
 import local.zeta.journal.JournalEntryNotFoundException;
 import local.zeta.journal.JournalMatch;
@@ -20,11 +20,11 @@ import local.zeta.journal.ZetaJournal;
 import java.util.UUID;
 import java.util.function.BiFunction;
 
-public final class CatalogJournalRoutes {
+public final class JournalRoutes {
     private final ZetaJournal journal;
     private final Runnable clearJournal;
 
-    public CatalogJournalRoutes(ZetaJournal journal, Runnable clearJournal) {
+    public JournalRoutes(ZetaJournal journal, Runnable clearJournal) {
         this.journal = journal;
         this.clearJournal = clearJournal;
     }
@@ -39,40 +39,41 @@ public final class CatalogJournalRoutes {
         return (admin, event, params) -> {
             try {
                 Request request = event.getRequest();
-                CatalogRequestBody.requireEmpty(request);
+                ApiRequestBody.requireEmpty(request);
                 return handler.apply(request, params);
             } catch (InvalidRequestException failure) {
-                return CatalogResponses.requestFailure(failure);
+                return ApiResponses.requestFailure(failure);
             } catch (InvalidJournalInputException failure) {
-                return CatalogResponses.requestFailure(failure);
+                return ApiResponses.error(400, "INVALID_REQUEST", failure.getMessage());
             } catch (JournalEntryNotFoundException failure) {
-                return CatalogResponses.journalNotFound();
+                return ApiResponses.error(404, "NOT_FOUND", "Request no longer exists in the journal.");
             } catch (RuntimeException failure) {
-                return CatalogResponses.internalFailure(failure);
+                return ApiResponses.internalFailure(failure);
             }
         };
     }
 
     private ResponseDefinition list(Request request) {
-        ObjectNode query = CatalogRequests.query(request, "match", "limit", "offset");
+        ObjectNode query = ApiRequests.query(request, "match", "limit", "offset");
         JournalMatch match = match(query.path("match").asText("all"));
         int limit = integer(query, "limit", 50);
         int offset = integer(query, "offset", 0);
-        return CatalogResponses.json(CatalogJournalJson.page(journal.listCatalog(match, limit, offset)), 200);
+        return ApiResponses.json(JournalJson.page(journal.listCatalog(match, limit, offset)), 200);
     }
 
     private ResponseDefinition detail(Request request, PathParams params) {
-        CatalogRequests.query(request);
+        ApiRequests.query(request);
         UUID id = parseId(params.get("id"));
-        return CatalogResponses.json(CatalogJournalJson.detail(journal.catalogDetail(id)), 200);
+        return ApiResponses.json(JournalJson.detail(journal.catalogDetail(id)), 200);
     }
 
     private ResponseDefinition clear(Request request) {
-        CatalogRequests.query(request);
+        ApiRequests.query(request);
         try {
             clearJournal.run();
         } catch (RuntimeException failure) {
-            return CatalogResponses.journalClearFailure(failure);
+            return ApiResponses.internalFailure(failure, "JOURNAL_CLEAR_FAILED",
+                    "Unable to clear the request journal.", "journal");
         }
         return new ResponseDefinitionBuilder().withStatus(204).withHeader("Cache-Control", "no-store").build();
     }

@@ -1,4 +1,4 @@
-package local.zeta.api.common;
+package local.zeta.api.guard;
 
 import java.net.URI;
 import java.util.HashSet;

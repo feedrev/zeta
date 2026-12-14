@@ -3,8 +3,9 @@ package local.zeta.api.catalog;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.tomakehurst.wiremock.admin.AdminTask;
 import com.github.tomakehurst.wiremock.admin.Router;
-import local.zeta.api.common.CatalogRequestBody;
-import local.zeta.api.common.CatalogRequests;
+import local.zeta.api.ApiRequestBody;
+import local.zeta.api.ApiRequests;
+import local.zeta.api.ApiTasks;
 import local.zeta.catalog.address.ProjectAddress;
 import local.zeta.runtime.CatalogStructure;
 
@@ -14,12 +15,12 @@ import java.util.function.Function;
 import static com.github.tomakehurst.wiremock.http.RequestMethod.DELETE;
 import static com.github.tomakehurst.wiremock.http.RequestMethod.PATCH;
 import static com.github.tomakehurst.wiremock.http.RequestMethod.POST;
-import static local.zeta.api.common.CatalogAddresses.project;
-import static local.zeta.api.common.CatalogAddresses.scenario;
-import static local.zeta.api.common.CatalogAddresses.scenarioGroup;
-import static local.zeta.api.common.CatalogAddresses.stub;
-import static local.zeta.api.common.CatalogRequests.object;
-import static local.zeta.api.common.CatalogRequests.text;
+import static local.zeta.api.CatalogAddresses.project;
+import static local.zeta.api.CatalogAddresses.scenario;
+import static local.zeta.api.CatalogAddresses.scenarioGroup;
+import static local.zeta.api.CatalogAddresses.stub;
+import static local.zeta.api.ApiRequests.object;
+import static local.zeta.api.ApiRequests.text;
 
 public final class CatalogStructureRoutes {
     private static final String[] CREATE_FIELDS = {"parent", "name"};
@@ -92,16 +93,16 @@ public final class CatalogStructureRoutes {
 
     private static AdminTask json(int status,
                                   Function<ObjectNode, Map<String, Object>> operation, String... fields) {
-        return CatalogFileRoutes.operation(status, request -> {
-            CatalogRequests.query(request);
-            return operation.apply(CatalogRequests.json(request, fields));
+        return ApiTasks.operation(status, request -> {
+            ApiRequests.query(request);
+            return operation.apply(ApiRequests.json(request, fields));
         });
     }
 
     private static AdminTask delete(Function<ObjectNode, Map<String, Object>> operation, String... fields) {
-        return CatalogFileRoutes.operation(200, request -> {
-            CatalogRequestBody.requireEmpty(request);
-            return operation.apply(CatalogRequests.query(request, fields));
+        return ApiTasks.operation(200, request -> {
+            ApiRequestBody.requireEmpty(request);
+            return operation.apply(ApiRequests.query(request, fields));
         });
     }
 }
