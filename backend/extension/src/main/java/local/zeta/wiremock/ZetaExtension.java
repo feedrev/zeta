@@ -38,7 +38,7 @@ public final class ZetaExtension implements AdminApiExtension, ServeEventListene
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         this.admin = admin;
         this.journal = new ZetaJournal();
-        this.service = ZetaService.forCatalog(catalog, new WireMockMappingAdapter(admin), journal);
+        this.service = new ZetaService(catalog, new WireMockMappingAdapter(admin), journal);
     }
 
     public CatalogStructure catalogStructure() {
@@ -63,10 +63,6 @@ public final class ZetaExtension implements AdminApiExtension, ServeEventListene
 
     public Map<String, Object> scenarioState() {
         return service.state();
-    }
-
-    public Map<String, Object> listJournal(boolean unmatchedOnly, int limit, int offset) {
-        return listJournal(JournalMatch.fromUnmatchedOnly(unmatchedOnly), limit, offset);
     }
 
     /** Each summary includes the historical StubAddress in source when it could be established. */

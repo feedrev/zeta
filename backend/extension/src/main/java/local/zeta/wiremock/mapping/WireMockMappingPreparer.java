@@ -10,14 +10,12 @@ import local.zeta.catalog.StubAddress;
 import local.zeta.catalog.mapping.CatalogMapping;
 import local.zeta.workspace.WorkspaceException;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.Function;
 
 /** Prepares native runtime mappings without registering them or writing files. */
 public final class WireMockMappingPreparer {
@@ -48,18 +46,6 @@ public final class WireMockMappingPreparer {
         return prepareMapping(source, executableJson, address);
     }
 
-    public List<PreparedMapping> prepareMappings(String scenarioPath, List<String> sourcePaths,
-                                                 Function<String, String> readContent) {
-        List<PreparedMapping> prepared = new ArrayList<>();
-        Map<UUID, String> ids = new HashMap<>();
-        for (String sourcePath : sourcePaths) {
-            PreparedMapping rule = prepare(scenarioPath, sourcePath, readContent.apply(sourcePath));
-            requireUniqueId(rule, ids, null);
-            prepared.add(rule);
-        }
-        return List.copyOf(prepared);
-    }
-
     private static void requireUniqueId(PreparedMapping rule, Map<UUID, String> ids, StubAddress address) {
         UUID id = rule.getId();
         String previous = ids.putIfAbsent(id, rule.getSourcePath());
@@ -69,11 +55,6 @@ public final class WireMockMappingPreparer {
         }
     }
 
-    /** Prepares one submitted legacy definition using exactly the same parser as full activation. */
-    public PreparedMapping prepare(String scenarioPath, String sourcePath, String content) {
-        return prepareMapping(sourcePath, content, null);
-    }
-
     private PreparedMapping prepareMapping(String sourcePath, String content, StubAddress address) {
         StubMapping mapping;
         UUID declaredId;
@@ -81,7 +62,7 @@ public final class WireMockMappingPreparer {
             String json = content;
             if (json.startsWith("\uFEFF")) json = json.substring(1);
             // CatalogMapping.transfer has already checked that the input has exactly one object.
-            Map<?, ?> definition = address == null ? readLegacyDefinition(json) : Json.read(json, Map.class);
+            Map<?, ?> definition = Json.read(json, Map.class);
             if (definition.containsKey("id") && definition.containsKey("uuid")
                     && !Objects.equals(Json.read(Json.write(definition.get("id")), UUID.class),
                             Json.read(Json.write(definition.get("uuid")), UUID.class))) {
@@ -118,14 +99,5 @@ public final class WireMockMappingPreparer {
             }
         }
         return "WireMock rejected the mapping definition. Check the request and response fields and value types.";
-    }
-
-    private static Map<?, ?> readLegacyDefinition(String json) {
-        // The array exposes trailing roots to WireMock's public parser.
-        List<?> roots = Json.read("[\n" + json + "\n]", List.class);
-        if (roots.size() != 1 || !(roots.get(0) instanceof Map)) {
-            throw new IllegalArgumentException("Expected exactly one WireMock mapping object");
-        }
-        return (Map<?, ?>) roots.get(0);
     }
 }

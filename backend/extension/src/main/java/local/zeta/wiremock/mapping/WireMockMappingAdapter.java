@@ -38,8 +38,4 @@ public final class WireMockMappingAdapter {
     public void edit(PreparedMapping mapping) {
         admin.editStubMapping(mapping.getMapping());
     }
-
-    public void remove(UUID id) {
-        admin.removeStubMapping(id);
-    }
 }

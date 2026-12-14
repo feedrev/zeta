@@ -5,7 +5,6 @@ import local.zeta.catalog.ScenarioAddress;
 import local.zeta.catalog.StubAddress;
 import local.zeta.runtime.sanitization.JournalDataSanitizer;
 import local.zeta.workspace.WorkspaceException;
-import local.zeta.workspace.WorkspaceService;
 import com.github.tomakehurst.wiremock.core.Admin;
 import com.github.tomakehurst.wiremock.http.HttpHeader;
 import com.github.tomakehurst.wiremock.http.HttpHeaders;
@@ -15,46 +14,34 @@ import com.github.tomakehurst.wiremock.stubbing.SubEvent;
 import com.github.tomakehurst.wiremock.verification.diff.DiffEventData;
 
 import java.util.*;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /** Attribution and projections of the native journal; owns no request history. */
 public final class ZetaJournal {
-    static final String SCENARIO = "ZETA_SCENARIO";
-    static final String SOURCE = "ZETA_SOURCE";
+    private static final String SCENARIO = "ZETA_SCENARIO";
     private static final String CATALOG_SOURCE = "ZETA_CATALOG_SOURCE";
     private final JournalDataSanitizer sanitizer = new JournalDataSanitizer();
-    private volatile JournalAttributionSnapshot journalSnapshot = new JournalAttributionSnapshot(null, 0, Map.of(), Map.of());
+    private volatile JournalAttributionSnapshot journalSnapshot = new JournalAttributionSnapshot(0, Map.of());
 
     // Called only under the coordinator's monitor; callbacks read the volatile snapshot without it.
     void publishWithSources(ScenarioState state) {
-        String activeScenario = state.activeScenario();
-        Map<UUID, String> sources = new LinkedHashMap<>();
-        if (activeScenario != null) state.installedSnapshot().forEach((path, id) -> sources.put(id, path));
-
         Map<UUID, StubAddress> catalogSources = new LinkedHashMap<>();
         if (state.activeCatalogScenario() != null && !state.requiresRuntimeCleanup()) {
             state.installedCatalogMappings().forEach((address, id) -> catalogSources.put(id, address));
         }
-        publishSnapshot(activeScenario, sources, catalogSources);
+        publishSnapshot(catalogSources);
     }
 
-    void publishWithoutSources(ScenarioState state) {
-        publishSnapshot(state.activeScenario(), Map.of(), Map.of());
+    void publishWithoutSources() {
+        publishSnapshot(Map.of());
     }
 
-    private void publishSnapshot(String activeScenario, Map<UUID, String> sources, Map<UUID, StubAddress> catalogSources) {
-        journalSnapshot = new JournalAttributionSnapshot(activeScenario, journalSnapshot.revision + 1,
-                sources, catalogSources);
+    private void publishSnapshot(Map<UUID, StubAddress> catalogSources) {
+        journalSnapshot = new JournalAttributionSnapshot(journalSnapshot.revision + 1, catalogSources);
     }
 
     public void beforeMatch(ServeEvent event) {
-        JournalAttributionSnapshot snapshot = journalSnapshot;
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("noScenario", snapshot.scenario == null);
-        if (snapshot.scenario != null) data.put("scenario", snapshot.scenario);
-        data.put("revision", snapshot.revision);
-        event.appendSubEvent(SCENARIO, data);
+        event.appendSubEvent(SCENARIO, Map.of("revision", journalSnapshot.revision));
     }
 
     public void afterMatch(ServeEvent event) {
@@ -65,9 +52,6 @@ public final class ZetaJournal {
                 || ((Number) attribution.get("revision")).longValue() != snapshot.revision) return;
         UUID id = event.getStubMapping().getId();
         if (id == null) return;
-        String path = snapshot.sources.get(id);
-        if (path != null) event.appendSubEvent(SOURCE, Map.of("sourcePath", path));
-
         StubAddress address = snapshot.catalogSources.get(id);
         if (address != null) {
             ScenarioAddress scenario = address.getScenario();
@@ -85,77 +69,22 @@ public final class ZetaJournal {
                 .map(SubEvent::getData).findFirst().orElse(null);
     }
 
-    private static String scenario(ServeEvent event) {
-        Object value = attribution(event).get("scenario");
-        return value instanceof String ? (String) value : null;
-    }
-
     private static List<ServeEvent> events(Admin admin) {
         return admin.getServeEvents().getServeEvents().stream()
                 .filter(event -> attribution(event) != null).collect(Collectors.toList());
-    }
-
-    private static boolean accepts(ServeEvent event, String filter) {
-        return filter == null || Objects.equals(filter.isEmpty() ? null : filter, scenario(event));
-    }
-
-    public Map<String, Object> list(Admin admin, String filter, Boolean unmatched, int limit, int offset) {
-        List<ServeEvent> all = events(admin);
-        List<String> scenarios = all.stream().map(ZetaJournal::scenario).filter(Objects::nonNull)
-                .distinct().sorted().collect(Collectors.toList());
-        List<ServeEvent> selected = all.stream().filter(event -> accepts(event, filter)).collect(Collectors.toList());
-        JournalMatch match = JournalMatch.fromUnmatchedOnly(Boolean.TRUE.equals(unmatched));
-        Map<String, Object> result = new LinkedHashMap<>(page(selected, match, limit, offset, this::summary));
-        result.put("scenarios", scenarios);
-        return Map.copyOf(result);
-    }
-
-    public Map<String, Object> listCatalog(Admin admin, boolean unmatchedOnly, int limit, int offset) {
-        return listCatalog(admin, JournalMatch.fromUnmatchedOnly(unmatchedOnly), limit, offset);
     }
 
     public Map<String, Object> listCatalog(Admin admin, JournalMatch match, int limit, int offset) {
         Objects.requireNonNull(match, "match");
         if (limit < 1 || limit > 100) throw new InvalidJournalInputException("limit must be between 1 and 100");
         if (offset < 0 || offset > 1000000) throw new InvalidJournalInputException("offset must be between 0 and 1000000");
-        return page(events(admin), match, limit, offset, this::catalogSummary);
-    }
-
-    private static Map<String, Object> page(List<ServeEvent> events, JournalMatch match, int limit, int offset,
-                                            Function<ServeEvent, Map<String, Object>> summarize) {
+        List<ServeEvent> events = events(admin);
         List<ServeEvent> selected = match == JournalMatch.ALL ? events
                 : events.stream().filter(event -> match.accepts(event.getWasMatched())).collect(Collectors.toList());
         List<Map<String, Object>> page = selected.stream().skip(offset).limit(limit)
-                .map(summarize).collect(Collectors.toList());
+                .map(this::catalogSummary).collect(Collectors.toList());
         return Map.of("requests", page, "hasMore", (long) offset + page.size() < selected.size(),
                 "total", selected.size(), "limit", limit, "offset", offset);
-    }
-
-    public void clear(Admin admin, String filter) {
-        if (filter == null)
-            throw new InvalidJournalInputException("scenario or noScenario=true is required for deletion");
-        for (ServeEvent event : events(admin))
-            if (accepts(event, filter)) admin.removeServeEvent(event.getId());
-    }
-
-    public Map<String, Object> detail(Admin admin, UUID id, WorkspaceService workspace) {
-        ServeEvent event = findEvent(admin, id);
-        Map<String, Object> detail = details(event, summary(event));
-        if (event.getWasMatched() && event.getStubMapping() != null) {
-            Map<String, Object> mapping = new LinkedHashMap<>();
-            mapping.put("id", event.getStubMapping().getId().toString());
-            mapping.put("definition", event.getStubMapping());
-            Map<String, Object> source = data(event, SOURCE);
-            if (source != null && source.get("sourcePath") instanceof String) {
-                String path = (String) source.get("sourcePath");
-                boolean available;
-                try { workspace.readScenarioFile(path); available = true; }
-                catch (WorkspaceException error) { available = false; }
-                mapping.put("file", Map.of("path", path, "available", available));
-            }
-            detail.put("mapping", mapping);
-        }
-        return detail;
     }
 
     public Map<String, Object> catalogDetail(Admin admin, UUID id) {
@@ -188,12 +117,6 @@ public final class ZetaJournal {
         return detail;
     }
 
-    private Map<String, Object> catalogSummary(ServeEvent event) {
-        Map<String, Object> row = eventSummary(event);
-        row.put("source", catalogSource(event));
-        return row;
-    }
-
     private static StubAddress catalogSource(ServeEvent event) {
         Map<String, Object> source = data(event, CATALOG_SOURCE);
         if (source == null || !(source.get("project") instanceof String)
@@ -209,15 +132,7 @@ public final class ZetaJournal {
         }
     }
 
-    private Map<String, Object> summary(ServeEvent event) {
-        Map<String, Object> row = eventSummary(event);
-        String scenario = scenario(event);
-        row.put("scenario", scenario);
-        row.put("noScenario", scenario == null);
-        return row;
-    }
-
-    private Map<String, Object> eventSummary(ServeEvent event) {
+    private Map<String, Object> catalogSummary(ServeEvent event) {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("id", event.getId().toString());
         row.put("timestamp", event.getRequest().getLoggedDate().toInstant().toString());
@@ -225,6 +140,7 @@ public final class ZetaJournal {
         row.put("url", sanitizer.url(event.getRequest().getUrl()));
         row.put("status", event.getResponse() == null ? null : event.getResponse().getStatus());
         row.put("matched", event.getWasMatched());
+        row.put("source", catalogSource(event));
         return row;
     }
 
