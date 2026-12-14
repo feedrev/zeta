@@ -87,7 +87,7 @@ final class CatalogError {
         return result.containsKey(flag) && result.get(flag) == null;
     }
 
-    static CatalogError mapping(MappingException failure) {
+    private static CatalogError mapping(MappingException failure) {
         String message = failure.getDiagnostic();
         if (failure.getCause() instanceof CatalogMappingException) {
             message = ((CatalogMappingException) failure.getCause()).getDiagnostic();
